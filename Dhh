@@ -1,4 +1,4 @@
--- SENA Hub | واجهة عربية كاملة + كشف الأدوار ESP + الاختفاء المحسّن
+-- SENA Hub | واجهة عربية كاملة + دخلة فخمة + زر دخول كبسولي بأفاتار + كشف الأدوار + الاختفاء المحسّن
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -21,7 +21,7 @@ pcall(function()
 	end)
 end)
 
-local TARGET_UPDATE_ID = "SENA_HUB_ARABIC_UI_V24"
+local TARGET_UPDATE_ID = "SENA_HUB_LUXURY_ENTRY_V25"
 local CREATOR_BADGE_FRIENDS = {}
 
 local function getUiParent()
@@ -382,21 +382,24 @@ playLegendaryEntryAndOpen = function()
 	if restoreBtn and restoreBtn.Parent then
 		restoreBtn.Visible = false
 	end
-	playSfx("boot", 1.12, 1.0)
+	playSfx("boot", 1.15, 1.0)
 
 	if entryBanner and entryBanner.Parent then
 		entryBanner.Visible = true
-		entryBanner.Size = UDim2.new(0, 220, 0, 48)
-		entryBanner.BackgroundTransparency = 0.15
+		entryBanner.Size = UDim2.new(0, 210, 0, 56)
+		entryBanner.BackgroundTransparency = 0.05
 		pcall(function()
-			TweenService:Create(entryBanner, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Size = UDim2.new(0, 320, 0, 58),
-			}):Play()
+			local twIn = TweenService:Create(entryBanner, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Size = UDim2.new(0, 290, 0, 72),
+				BackgroundTransparency = 0,
+			})
+			twIn:Play()
+			twIn.Completed:Wait()
 		end)
-		task.wait(0.45)
+		task.wait(0.65)
 		pcall(function()
-			local twOut = TweenService:Create(entryBanner, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Size = UDim2.new(0, 250, 0, 40),
+			local twOut = TweenService:Create(entryBanner, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Size = UDim2.new(0, 230, 0, 52),
 				BackgroundTransparency = 1,
 			})
 			twOut:Play()
@@ -1882,36 +1885,49 @@ local function buildGui()
 	addCorner(noticeLbl, 10)
 	addStroke(noticeLbl, Color3.fromRGB(82, 82, 92), 1.3)
 
+	-- دخلة فخمة (كبسولة داكنة مع أفاتار وعنوان وعبارة من صنع ماهر)
 	entryBanner = Instance.new("Frame")
-	entryBanner.Name = "SenaLegendaryEntry"
-	entryBanner.Size = UDim2.new(0, 320, 0, 58)
-	entryBanner.Position = UDim2.new(0.5, -160, 0.5, -29)
-	entryBanner.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+	entryBanner.Name = "SenaLuxuryEntry"
+	entryBanner.Size = UDim2.new(0, 290, 0, 72)
+	entryBanner.Position = UDim2.new(0.5, -145, 0.5, -36)
+	entryBanner.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
 	entryBanner.Visible = false
 	entryBanner.ZIndex = 130
 	entryBanner.Parent = gui
-	addCorner(entryBanner, 12)
-	addStroke(entryBanner, Color3.fromRGB(210, 210, 222), 1.5)
+	addCorner(entryBanner, 36)
+	addStroke(entryBanner, Color3.fromRGB(130, 130, 140), 1.4, 0.15)
+
+	local entryAvatar = Instance.new("ImageLabel")
+	entryAvatar.Size = UDim2.new(0, 52, 0, 52)
+	entryAvatar.Position = UDim2.new(0, 10, 0.5, -26)
+	entryAvatar.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+	entryAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	entryAvatar.ZIndex = 131
+	entryAvatar.Parent = entryBanner
+	addCorner(entryAvatar, 999)
+	addStroke(entryAvatar, Color3.fromRGB(150, 150, 160), 1.4, 0.15)
 
 	local entryTitle = Instance.new("TextLabel")
-	entryTitle.Size = UDim2.new(1, -20, 0, 24)
-	entryTitle.Position = UDim2.new(0, 10, 0, 8)
+	entryTitle.Size = UDim2.new(1, -76, 0, 24)
+	entryTitle.Position = UDim2.new(0, 70, 0, 13)
 	entryTitle.BackgroundTransparency = 1
-	entryTitle.Text = "⚡ SENA HUB"
+	entryTitle.Text = "SENA HUB"
 	entryTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-	entryTitle.TextSize = 14
+	entryTitle.TextSize = 16
 	entryTitle.Font = Enum.Font.GothamBlack
+	entryTitle.TextXAlignment = Enum.TextXAlignment.Left
 	entryTitle.ZIndex = 131
 	entryTitle.Parent = entryBanner
 
 	local entrySub = Instance.new("TextLabel")
-	entrySub.Size = UDim2.new(1, -20, 0, 16)
-	entrySub.Position = UDim2.new(0, 10, 0, 32)
+	entrySub.Size = UDim2.new(1, -76, 0, 18)
+	entrySub.Position = UDim2.new(0, 70, 0, 37)
 	entrySub.BackgroundTransparency = 1
-	entrySub.Text = "مرحباً بك يا ماهر • جاري فتح الواجهة"
-	entrySub.TextColor3 = Color3.fromRGB(175, 175, 188)
-	entrySub.TextSize = 10
+	entrySub.Text = "دخلة فخمة • من صنع ماهر"
+	entrySub.TextColor3 = Color3.fromRGB(175, 175, 184)
+	entrySub.TextSize = 11
 	entrySub.Font = Enum.Font.GothamBold
+	entrySub.TextXAlignment = Enum.TextXAlignment.Left
 	entrySub.ZIndex = 131
 	entrySub.Parent = entryBanner
 
@@ -1970,25 +1986,57 @@ local function buildGui()
 		notify("جلب السلاح وإطلاق النار: " .. (decoyGunAndShoot and "مفعل" or "متوقف"), Color3.fromRGB(248, 248, 252), 1.6, "notify")
 	end)
 
-	local btnW, btnH = 116, 40
+	-- زر الدخول/الاستعادة العائم الكبسولي المطابق للصورة
+	local btnW, btnH = 248, 62
 	local initBtnX, _, initBtnY = getSafeScreenBounds(btnW, btnH)
 
 	restoreBtn = Instance.new("TextButton")
 	restoreBtn.Name = "SenaFloatingMoveBtn"
 	restoreBtn.Size = UDim2.new(0, btnW, 0, btnH)
 	restoreBtn.Position = UDim2.new(0, initBtnX, 0, initBtnY)
-	restoreBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
-	restoreBtn.Text = "SENA HUB"
-	restoreBtn.TextColor3 = Color3.fromRGB(250, 250, 254)
-	restoreBtn.TextSize = 11.5
-	restoreBtn.Font = Enum.Font.GothamBlack
+	restoreBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 17)
+	restoreBtn.Text = ""
 	restoreBtn.AutoButtonColor = false
 	restoreBtn.Active = true
 	restoreBtn.Visible = false
 	restoreBtn.ZIndex = 115
 	restoreBtn.Parent = gui
-	addCorner(restoreBtn, 10)
-	addStroke(restoreBtn, Color3.fromRGB(72, 72, 80), 1.4)
+	addCorner(restoreBtn, 31)
+	addStroke(restoreBtn, Color3.fromRGB(130, 130, 140), 1.3, 0.15)
+
+	local pillAvatar = Instance.new("ImageLabel")
+	pillAvatar.Size = UDim2.new(0, 44, 0, 44)
+	pillAvatar.Position = UDim2.new(0, 9, 0.5, -22)
+	pillAvatar.BackgroundColor3 = Color3.fromRGB(32, 32, 36)
+	pillAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	pillAvatar.ZIndex = 116
+	pillAvatar.Parent = restoreBtn
+	addCorner(pillAvatar, 999)
+	addStroke(pillAvatar, Color3.fromRGB(145, 145, 155), 1.3, 0.15)
+
+	local pillTitle = Instance.new("TextLabel")
+	pillTitle.Size = UDim2.new(1, -64, 0, 22)
+	pillTitle.Position = UDim2.new(0, 59, 0, 10)
+	pillTitle.BackgroundTransparency = 1
+	pillTitle.Text = "SENA HUB"
+	pillTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	pillTitle.TextSize = 14.5
+	pillTitle.Font = Enum.Font.GothamBlack
+	pillTitle.TextXAlignment = Enum.TextXAlignment.Left
+	pillTitle.ZIndex = 116
+	pillTitle.Parent = restoreBtn
+
+	local pillSub = Instance.new("TextLabel")
+	pillSub.Size = UDim2.new(1, -64, 0, 16)
+	pillSub.Position = UDim2.new(0, 59, 0, 32)
+	pillSub.BackgroundTransparency = 1
+	pillSub.Text = "دخلة فخمة • من صنع ماهر"
+	pillSub.TextColor3 = Color3.fromRGB(165, 165, 174)
+	pillSub.TextSize = 10
+	pillSub.Font = Enum.Font.GothamBold
+	pillSub.TextXAlignment = Enum.TextXAlignment.Left
+	pillSub.ZIndex = 116
+	pillSub.Parent = restoreBtn
 
 	local btnDragging = false
 	local btnMovedDistance = 0
