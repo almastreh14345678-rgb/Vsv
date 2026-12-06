@@ -1,4 +1,4 @@
--- SENA Hub | Redesigned UI Matching Reference Layout + GRAPHITE 2.3 Role Detection & ESP + Infinity Jump + Invisible
+-- SENA Hub | Redesigned UI Matching Reference Layout + GRAPHITE 2.3 Role Detection & ESP + Infinity Jump
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -21,7 +21,7 @@ pcall(function()
 	end)
 end)
 
-local TARGET_UPDATE_ID = "SENA_HUB_GRAPHITE_ESP_V23_INFJUMP_INVIS"
+local TARGET_UPDATE_ID = "SENA_HUB_GRAPHITE_ESP_V21_INFJUMP"
 local CREATOR_BADGE_FRIENDS = {}
 
 local function getUiParent()
@@ -142,7 +142,6 @@ local infinityJumpEnabled = false
 local secretUnlocked = false
 local selectedAnimId = nil
 local savedTrans = {}
-local savedCollide = {}
 local highlights = {}
 
 -- متغيرات التحكم في إنفينيتي جامب (ضغطتين متتالي + ضغطة مطولة للطيران + نزول طبيعي عند رفع اليد)
@@ -234,4 +233,2848 @@ end
 
 local SOUND_BANK = {
 	click = "rbxassetid://6895079853",
-	tab = "rbxassetid://604205362
+	tab = "rbxassetid://6042053626",
+	toggleOn = "rbxassetid://6042054085",
+	toggleOff = "rbxassetid://6042053152",
+	notify = "rbxassetid://4590657391",
+	boot = "rbxassetid://9118823106",
+	alert = "rbxassetid://9066167010",
+}
+
+local function ensureSoundGroup()
+	if not soundEnabled then return nil end
+	local parentContainer = soundGroupContainer
+	if not parentContainer or not parentContainer.Parent then
+		pcall(function()
+			soundGroupContainer = Instance.new("Folder")
+			soundGroupContainer.Name = "SENA_MM2_SFX_GROUP"
+			soundGroupContainer.Parent = SoundService
+		end)
+		parentContainer = soundGroupContainer
+	end
+	return parentContainer
+end
+
+playSfx = function(kind, pitchOverride, volMultiplier)
+	if not soundEnabled or not isAliveSession() then return end
+	local assetId = SOUND_BANK[kind or "click"] or SOUND_BANK.click
+	local container = ensureSoundGroup()
+	if not container then return end
+
+	pcall(function()
+		local s = Instance.new("Sound")
+		s.Name = "SenaSfx_" .. tostring(kind or "click")
+		s.SoundId = assetId
+		s.Volume = math.clamp((tonumber(soundVolumeLevel) or 0.55) * (tonumber(volMultiplier) or 1.0), 0, 1)
+		s.PlaybackSpeed = tonumber(pitchOverride) or 1.0
+		s.Parent = container
+		s:Play()
+		s.Ended:Connect(function()
+			pcall(function() s:Destroy() end)
+		end)
+		task.delay(3.5, function()
+			if s and s.Parent then
+				pcall(function() s:Destroy() end)
+			end
+		end)
+	end)
+end
+
+local function normalizeHandle(raw)
+	return string.lower((tostring(raw or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")))
+end
+
+local function isConfiguredCreatorBadgeFriend(plrOrName)
+	if not plrOrName then return false end
+	local checkName, checkDisplay, checkId = "", "", nil
+	if typeof(plrOrName) == "Instance" and plrOrName:IsA("Player") then
+		checkName = normalizeHandle(plrOrName.Name)
+		checkDisplay = normalizeHandle(plrOrName.DisplayName)
+		checkId = tonumber(plrOrName.UserId)
+	else
+		checkName = normalizeHandle(plrOrName)
+		checkDisplay = checkName
+		checkId = tonumber(plrOrName)
+	end
+	for _, entry in ipairs(CREATOR_BADGE_FRIENDS) do
+		if type(entry) == "table" then
+			if checkId and entry.userId and tonumber(entry.userId) == checkId then return true end
+			if entry.username and checkName ~= "" and normalizeHandle(entry.username) == checkName then return true end
+			if entry.displayName and checkDisplay ~= "" and normalizeHandle(entry.displayName) == checkDisplay then return true end
+		end
+	end
+	return false
+end
+
+local function doesPlayerHaveCreatorBadge(plr)
+	if not plr then return false end
+	if isConfiguredCreatorBadgeFriend(plr) then return true end
+	local hasBadge = false
+	pcall(function()
+		if plr:GetAttribute("SenaSecretState") == true then hasBadge = true end
+		if plr.Character then
+			local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChildWhichIsA("BasePart")
+			if head and head:FindFirstChild("SenaSecretHeadMark") then hasBadge = true end
+		end
+	end)
+	return hasBadge
+end
+
+local function registerExternalUser(usernameOrId, displayNameOverride)
+	local clean = tostring(usernameOrId or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" or normalizeHandle(clean) == string.lower(player.Name) then return end
+	local badgeFlag = isConfiguredCreatorBadgeFriend(clean)
+	for _, u in ipairs(knownExternalUsers) do
+		if normalizeHandle(u.name) == normalizeHandle(clean) then
+			if badgeFlag then u.hasCreatorBadge = true end
+			if displayNameOverride and displayNameOverride ~= "" then
+				u.displayName = tostring(displayNameOverride)
+			end
+			return
+		end
+	end
+	table.insert(knownExternalUsers, {
+		name = clean,
+		displayName = (displayNameOverride and displayNameOverride ~= "") and tostring(displayNameOverride) or clean,
+		isExternal = true,
+		hasCreatorBadge = badgeFlag,
+	})
+end
+
+local function seedConfiguredBadgeFriends()
+	for _, entry in ipairs(CREATOR_BADGE_FRIENDS) do
+		if type(entry) == "table" then
+			local label = tostring(entry.username or entry.displayName or entry.userId or "")
+			if label ~= "" and normalizeHandle(label) ~= string.lower(player.Name) then
+				registerExternalUser(label, entry.displayName)
+			end
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			registerExternalUser(plr.Name, plr.DisplayName)
+		end
+	end
+end
+
+local function isUserBlocked(username)
+	local clean = normalizeHandle(username)
+	return clean ~= "" and blockedScriptUsers[clean] == true
+end
+
+local function notify(msg, col, durationSec, sfxKind)
+	if not isAliveSession() or not noticeLbl or not noticeLbl.Parent then return end
+	noticeLbl.Text = tostring(msg)
+	noticeLbl.TextColor3 = col or Color3.fromRGB(245, 245, 250)
+	noticeLbl.Visible = true
+	playSfx(sfxKind or "notify", 1.0, 0.9)
+	task.delay(tonumber(durationSec) or 2.4, function()
+		if noticeLbl and noticeLbl.Parent and noticeLbl.Text == tostring(msg) then
+			noticeLbl.Visible = false
+		end
+	end)
+end
+
+local function getMenuScaleFactor()
+	if menuSizeMode == "COMPACT_65" then return 0.65 end
+	if menuSizeMode == "SMALL_75" then return 0.75 end
+	if menuSizeMode == "MEDIUM_85" then return 0.85 end
+	return 1.0
+end
+
+playLegendaryEntryAndOpen = function()
+	if isPlayingEntryAnim then return end
+	isPlayingEntryAnim = true
+	isMenuMinimized = false
+	if restoreBtn and restoreBtn.Parent then
+		restoreBtn.Visible = false
+	end
+	playSfx("boot", 1.12, 1.0)
+
+	if entryBanner and entryBanner.Parent then
+		entryBanner.Visible = true
+		entryBanner.Size = UDim2.new(0, 220, 0, 48)
+		entryBanner.BackgroundTransparency = 0.15
+		pcall(function()
+			TweenService:Create(entryBanner, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Size = UDim2.new(0, 320, 0, 58),
+			}):Play()
+		end)
+		task.wait(0.45)
+		pcall(function()
+			local twOut = TweenService:Create(entryBanner, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Size = UDim2.new(0, 250, 0, 40),
+				BackgroundTransparency = 1,
+			})
+			twOut:Play()
+			twOut.Completed:Wait()
+		end)
+		entryBanner.Visible = false
+	end
+
+	if mainFrame and mainFrame.Parent then
+		mainFrame.Visible = true
+		local targetScale = getMenuScaleFactor()
+		if uiScaleObj and uiScaleObj.Parent then
+			uiScaleObj.Scale = math.max(0.45, targetScale * 0.84)
+			pcall(function()
+				TweenService:Create(uiScaleObj, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+					Scale = targetScale,
+				}):Play()
+			end)
+		end
+		clampToSafeArea(mainFrame, mainFrame.Size.X.Offset, mainFrame.Size.Y.Offset)
+	end
+
+	isPlayingEntryAnim = false
+end
+
+applyMenuMinimizeState = function(minimized)
+	isMenuMinimized = (minimized == true)
+	if isMenuMinimized then
+		if mainFrame and mainFrame.Parent then
+			mainFrame.Visible = false
+		end
+		if restoreBtn and restoreBtn.Parent then
+			restoreBtn.Visible = showFloatingRestoreBtn
+			if restoreBtn.Visible then
+				clampToSafeArea(restoreBtn, restoreBtn.Size.X.Offset, restoreBtn.Size.Y.Offset)
+			end
+		end
+		playSfx("toggleOff", 0.92, 0.95)
+	else
+		task.spawn(playLegendaryEntryAndOpen)
+	end
+end
+
+applyMenuSizeMode = function(modeName)
+	local m = tostring(modeName or "NORMAL")
+	if m ~= "COMPACT_65" and m ~= "SMALL_75" and m ~= "MEDIUM_85" and m ~= "NORMAL" then
+		m = "NORMAL"
+	end
+	menuSizeMode = m
+	if uiScaleObj and uiScaleObj.Parent and not isPlayingEntryAnim then
+		uiScaleObj.Scale = getMenuScaleFactor()
+	end
+	if mainFrame and mainFrame.Parent then
+		clampToSafeArea(mainFrame, mainFrame.Size.X.Offset, mainFrame.Size.Y.Offset)
+	end
+	if minSizeStatusLbl and minSizeStatusLbl.Parent then
+		if m == "COMPACT_65" then
+			minSizeStatusLbl.Text = "حجم القائمة: مضغوط 65%"
+		elseif m == "SMALL_75" then
+			minSizeStatusLbl.Text = "حجم القائمة: صغير 75%"
+		elseif m == "MEDIUM_85" then
+			minSizeStatusLbl.Text = "حجم القائمة: متوسط 85%"
+		else
+			minSizeStatusLbl.Text = "حجم القائمة: كامل 100%"
+		end
+	end
+	for _, fn in ipairs(sizeBtnUpdaters) do
+		pcall(fn)
+	end
+end
+
+local function getOrCreateBridgeFolder()
+	local folder = nil
+	pcall(function() folder = ReplicatedStorage:FindFirstChild("SENA_MM2_CrossServerBridge") end)
+	if not folder then
+		pcall(function()
+			folder = Instance.new("Folder")
+			folder.Name = "SENA_MM2_CrossServerBridge"
+			folder.Parent = ReplicatedStorage
+		end)
+	end
+	return folder
+end
+
+local function broadcastBridgePacket(packet)
+	local encoded = nil
+	pcall(function() encoded = HttpService:JSONEncode(packet) end)
+	if type(encoded) ~= "string" then return end
+	pcall(function()
+		local bridge = getOrCreateBridgeFolder()
+		if bridge then
+			bridge:SetAttribute("LatestCrossServerPacket", encoded)
+			bridge:SetAttribute("LatestCrossServerStamp", tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999)))
+		end
+		player:SetAttribute("SenaCrossServerOutbox", encoded)
+	end)
+end
+
+local function matchPlayerFromText(rawText)
+	local clean = string.lower((tostring(rawText or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")))
+	if clean == "" then return nil end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if string.lower(plr.Name) == clean or string.lower(plr.DisplayName) == clean or tostring(plr.UserId) == clean then
+			return plr
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if #clean >= 2 and (string.find(string.lower(plr.Name), clean, 1, true) or string.find(string.lower(plr.DisplayName), clean, 1, true)) then
+			return plr
+		end
+	end
+	return nil
+end
+
+local function resolveTargetAvatarAndName(rawTarget)
+	local clean = tostring(rawTarget or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" then
+		clean = externalTargetLabel or (selectedChatUser and selectedChatUser.Name) or ""
+	end
+	local matchedPlr = matchPlayerFromText(clean)
+	local displayLabel = matchedPlr and (matchedPlr.DisplayName .. " (@" .. matchedPlr.Name .. ")") or clean
+	local userId = matchedPlr and matchedPlr.UserId or tonumber(clean)
+	return clean, displayLabel, userId
+end
+
+refreshKickTargetCard = function(rawTarget)
+	if not kickTargetNameLbl and not kickTargetAvatarImg then return end
+	local clean, displayLabel, userId = resolveTargetAvatarAndName(rawTarget)
+	if kickTargetNameLbl and kickTargetNameLbl.Parent then
+		kickTargetNameLbl.Text = (displayLabel ~= "" and displayLabel) or "اكتب اسم خويك"
+	end
+	if kickTargetAvatarImg and kickTargetAvatarImg.Parent then
+		if userId then
+			pcall(function()
+				kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
+			end)
+		elseif clean ~= "" then
+			local lowKey = string.lower(clean)
+			if avatarLookupCache[lowKey] then
+				pcall(function()
+					kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(avatarLookupCache[lowKey]) .. "&w=150&h=150"
+				end)
+			else
+				task.spawn(function()
+					local resolvedId = nil
+					pcall(function() resolvedId = Players:GetUserIdFromNameAsync(clean) end)
+					if resolvedId then
+						avatarLookupCache[lowKey] = resolvedId
+						if kickTargetAvatarImg and kickTargetAvatarImg.Parent then
+							pcall(function()
+								kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(resolvedId) .. "&w=150&h=150"
+							end)
+						end
+					end
+				end)
+			end
+		else
+			pcall(function()
+				kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+			end)
+		end
+	end
+end
+
+local function triggerCreatorBadgeKick(targetRaw, kickCreatorBadgeFlag)
+	if not isAliveSession() then return end
+	local cleanTarget, displayLabel, resolvedId = resolveTargetAvatarAndName(targetRaw)
+	if cleanTarget == "" then
+		notify("اكتب اسم خويك أولاً", Color3.fromRGB(255, 195, 85), 2.0, "alert")
+		return
+	end
+
+	refreshKickTargetCard(cleanTarget)
+	registerExternalUser(cleanTarget, displayLabel)
+	blockedScriptUsers[string.lower(cleanTarget)] = true
+
+	local pktId = "kick_badge_" .. tostring(player.UserId) .. "_" .. tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999))
+	seenPacketIds[pktId] = true
+
+	broadcastBridgePacket({
+		id = pktId,
+		type = "CREATOR_KICK_BAN",
+		author = player.Name,
+		authorId = player.UserId,
+		target = cleanTarget,
+		targetUserId = resolvedId,
+		kickCreatorBadge = (kickCreatorBadgeFlag == true),
+		allowSelf = false,
+		timestamp = os.time(),
+	})
+
+	if type(rebuildChatUsersList) == "function" then
+		rebuildChatUsersList()
+	end
+	notify("تم إرسال أمر الطرد للهدف: " .. (displayLabel ~= "" and displayLabel or cleanTarget), Color3.fromRGB(130, 235, 175), 2.5, "notify")
+end
+
+local function kickCreatorBadgeFriendVia510(rawText)
+	local clean = tostring(rawText or ""):gsub("510", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then
+		clean = (kickTargetInput and kickTargetInput.Text) or externalTargetLabel or ""
+	end
+	triggerCreatorBadgeKick(clean, true)
+end
+
+local function rebuildChatFeed()
+	if not feedScroll or not feedScroll.Parent then return end
+	for _, c in ipairs(feedScroll:GetChildren()) do
+		if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+	end
+
+	if #messages == 0 then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.new(1, -8, 0, 32)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "القناة: " .. (externalTargetLabel or (selectedChatUser and selectedChatUser.DisplayName) or "الرسائل عبر السيرفرات")
+		emptyLbl.TextColor3 = Color3.fromRGB(155, 155, 166)
+		emptyLbl.TextSize = 10
+		emptyLbl.Font = Enum.Font.GothamBold
+		emptyLbl.TextXAlignment = Enum.TextXAlignment.Right
+		emptyLbl.Parent = feedScroll
+		feedScroll.CanvasSize = UDim2.new(0, 0, 0, 38)
+		return
+	end
+
+	local totalH = 0
+	for _, item in ipairs(messages) do
+		local isMine = (item.isLocalPlayer == true)
+		local showMark = isMine and secretUnlocked
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 28)
+		row.BackgroundColor3 = item.isWarn and Color3.fromRGB(45, 22, 26) or Color3.fromRGB(28, 28, 32)
+		row.BorderSizePixel = 0
+		row.Parent = feedScroll
+		addCorner(row, 6)
+		addStroke(row, showMark and Color3.fromRGB(240, 240, 245) or Color3.fromRGB(58, 58, 66), 1)
+
+		local whoStr = item.target and ("[" .. item.author .. " -> " .. item.target .. "]: ") or ("[" .. item.author .. "]: ")
+		local line = Instance.new("TextLabel")
+		line.Size = UDim2.new(0.95, 0, 1, 0)
+		line.Position = UDim2.new(0.025, 0, 0, 0)
+		line.BackgroundTransparency = 1
+		line.Text = (showMark and "[★] " or "") .. whoStr .. tostring(item.text or "")
+		line.TextColor3 = item.isWarn and Color3.fromRGB(255, 130, 140) or Color3.fromRGB(245, 245, 248)
+		line.TextSize = 10
+		line.Font = Enum.Font.GothamBold
+		line.TextWrapped = true
+		line.TextXAlignment = Enum.TextXAlignment.Right
+		line.Parent = row
+		totalH += row.Size.Y.Offset + 4
+	end
+	feedScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(38, totalH))
+end
+
+applyCreatorBadgeToCharacter = function(char, badgeText)
+	if not char then return end
+	local head = char:FindFirstChild("Head") or char:FindFirstChildWhichIsA("BasePart")
+	if not head or head:FindFirstChild("SenaSecretHeadMark") then return end
+	pcall(function()
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "SenaSecretHeadMark"
+		bb.Size = UDim2.new(0, 118, 0, 28)
+		bb.StudsOffset = Vector3.new(0, 3.0, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 180
+		bb.Parent = head
+
+		local badgeLbl = Instance.new("TextLabel")
+		badgeLbl.Size = UDim2.new(1, 0, 1, 0)
+		badgeLbl.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+		badgeLbl.BackgroundTransparency = 0.1
+		badgeLbl.Text = badgeText or "صنع ماهر"
+		badgeLbl.TextColor3 = Color3.fromRGB(245, 245, 250)
+		badgeLbl.TextSize = 11.5
+		badgeLbl.Font = Enum.Font.GothamBold
+		badgeLbl.Parent = bb
+		addCorner(badgeLbl, 7)
+		addStroke(badgeLbl, Color3.fromRGB(160, 160, 172), 1.2)
+	end)
+end
+
+local function refreshAllCreatorBadgesInServer()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr == player then
+			if secretUnlocked and plr.Character then
+				applyCreatorBadgeToCharacter(plr.Character, "صنع ماهر")
+			end
+		elseif isConfiguredCreatorBadgeFriend(plr) then
+			pcall(function() plr:SetAttribute("SenaSecretState", true) end)
+			if plr.Character then applyCreatorBadgeToCharacter(plr.Character, "صنع ماهر") end
+		end
+	end
+end
+
+local function unlockCreatorFromAi()
+	secretUnlocked = true
+	pcall(function() player:SetAttribute("SenaSecretState", true) end)
+	refreshAllCreatorBadgesInServer()
+	rebuildChatFeed()
+end
+
+local function appendChatMessage(entry)
+	if not entry or entry.id == nil or seenPacketIds[entry.id] then return end
+	seenPacketIds[entry.id] = true
+	table.insert(messages, entry)
+	while #messages > 14 do table.remove(messages, 1) end
+	rebuildChatFeed()
+end
+
+local function parseDirectMessageInput(rawText)
+	local txt = tostring(rawText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if txt == "" then return nil, nil end
+	local atUser, restAfterAt = txt:match("^@([%w_]+)%s+(.+)$")
+	if atUser and restAfterAt then return atUser, restAfterAt end
+	return nil, txt
+end
+
+local function sendDirectMessageToUser(rawText)
+	if not isAliveSession() then return end
+	local explicitTarget, bodyText = parseDirectMessageInput(rawText)
+	if not bodyText or bodyText == "" then return end
+
+	if matchesKickCreatorBadgeCode(rawText) then
+		kickCreatorBadgeFriendVia510(rawText)
+		return
+	end
+	if matchesCreatorKeyInput(bodyText) or matchesCreatorKeyInput(rawText) then
+		unlockCreatorFromAi()
+	end
+
+	local targetName = explicitTarget or externalTargetLabel or "الرسائل عبر السيرفرات"
+	if targetName ~= "الرسائل عبر السيرفرات" then
+		registerExternalUser(targetName)
+	end
+
+	local packetId = tostring(player.UserId) .. "_" .. tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999))
+	appendChatMessage({
+		id = packetId,
+		author = player.Name,
+		authorId = player.UserId,
+		target = targetName,
+		text = bodyText,
+		isLocalPlayer = true,
+		crossServer = true,
+	})
+
+	broadcastBridgePacket({
+		id = packetId,
+		type = "DIRECT_MESSAGE",
+		author = player.Name,
+		authorId = player.UserId,
+		target = targetName,
+		text = bodyText,
+		crossServer = true,
+		timestamp = os.time(),
+	})
+
+	notify("تم إرسال الرسالة", Color3.fromRGB(130, 235, 175), 2.0, "click")
+end
+
+local function processIncomingBridgePacket(rawPacket)
+	if type(rawPacket) ~= "string" or rawPacket == "" then return end
+	local ok, pkt = pcall(function() return HttpService:JSONDecode(rawPacket) end)
+	if not ok or type(pkt) ~= "table" or not pkt.id or seenPacketIds[tostring(pkt.id)] then return end
+
+	local isMine = (tonumber(pkt.authorId) == player.UserId) or (normalizeHandle(pkt.author) == string.lower(player.Name))
+	if pkt.type == "CREATOR_KICK_BAN" then
+		seenPacketIds[tostring(pkt.id)] = true
+		local targetLower = normalizeHandle(pkt.target)
+		local matchesId = (pkt.targetUserId ~= nil and tonumber(pkt.targetUserId) == player.UserId)
+		local matchesName = (targetLower == string.lower(player.Name)) or (targetLower == string.lower(player.DisplayName))
+		local matchesCreatorBadge = (pkt.kickCreatorBadge == true) and doesPlayerHaveCreatorBadge(player)
+		if (matchesId or matchesName or matchesCreatorBadge) and (not isMine) then
+			kickedByCreator = true
+			closedByUser = true
+			pcall(function() player:Kick("تم طردك بواسطة صانع السكربت") end)
+		end
+	elseif pkt.type == "DIRECT_MESSAGE" then
+		seenPacketIds[tostring(pkt.id)] = true
+		local targetNorm = normalizeHandle(pkt.target)
+		local isForMe = (targetNorm == "") or (targetNorm == normalizeHandle("الرسائل عبر السيرفرات")) or (targetNorm == string.lower(player.Name)) or (targetNorm == string.lower(player.DisplayName))
+		if isForMe and not isMine and pkt.author and pkt.text then
+			registerExternalUser(tostring(pkt.author))
+			appendChatMessage({
+				id = tostring(pkt.id),
+				author = tostring(pkt.author),
+				target = pkt.target and tostring(pkt.target) or nil,
+				text = tostring(pkt.text),
+				isLocalPlayer = false,
+				crossServer = true,
+			})
+			playSfx("notify", 1.12, 0.85)
+			if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+		end
+	end
+end
+
+local function formatNumberClean(num)
+	if type(num) ~= "number" or num ~= num or num == math.huge or num == -math.huge then return nil end
+	if math.abs(num - math.floor(num + 0.5)) < 1e-9 then return tostring(math.floor(num + 0.5)) end
+	return string.format("%.6f", num):gsub("0+$", ""):gsub("%.$", "")
+end
+
+local function evalSimpleMathTokens(expr)
+	local s = tostring(expr or ""):gsub("%s+", "")
+	if s == "" or s:match("[^%d%.%+%-%*/]") then return nil end
+	local function calcMulDiv(part)
+		local tokens, ops = {}, {}
+		for numStr, opStr in string.gmatch(part, "([+-]?[%d%.]+)([%*/]?)") do
+			local n = tonumber(numStr)
+			if not n then return nil end
+			table.insert(tokens, n)
+			if opStr ~= "" then table.insert(ops, opStr) end
+		end
+		if #tokens == 0 then return nil end
+		local acc = tokens[1]
+		for i = 1, #ops do
+			local nxt = tokens[i + 1]
+			if not nxt then return nil end
+			if ops[i] == "*" then
+				acc = acc * nxt
+			elseif ops[i] == "/" then
+				if nxt == 0 then return nil end
+				acc = acc / nxt
+			end
+		end
+		return acc
+	end
+	local normalized = s:gsub("%-", "+-")
+	local total = 0
+	for term in string.gmatch(normalized, "[^+]+") do
+		local val = calcMulDiv(term)
+		if not val then return nil end
+		total += val
+	end
+	return total
+end
+
+local function tryEvaluateMathExpression(text)
+	local cleaned = tostring(text or ""):gsub("×", "*"):gsub("÷", "/"):gsub("−", "-"):gsub("–", "-")
+	cleaned = cleaned:gsub("زايد", "+"):gsub("زائد", "+"):gsub("ناقص", "-"):gsub("ضرب", "*"):gsub("في", "*"):gsub("على", "/"):gsub("تقسيم", "/")
+	local expr = cleaned:match("[%d%.%s%+%-%*/]+")
+	if not expr then return nil end
+	expr = expr:gsub("%s+", "")
+	if not expr:match("[%d%.]") or not expr:match("[%+%-%*/]") then return nil end
+	local result = evalSimpleMathTokens(expr)
+	local formatted = formatNumberClean(result)
+	if not formatted then return nil end
+	return expr, formatted
+end
+
+local function buildAiAnswer(question)
+	local q = tostring(question or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if q == "" then return "اكتب سؤالك أو عمليتك الحسابية وسأجيبك مباشرة." end
+	if matchesKickCreatorBadgeCode(q) then
+		kickCreatorBadgeFriendVia510(q)
+		return "تم إرسال أمر الطرد للهدف المحدد."
+	end
+	if matchesCreatorKeyInput(q) then
+		unlockCreatorFromAi()
+		return "تم تفعيل شارة صانع السكربت ✓"
+	end
+	local expr, mathResult = tryEvaluateMathExpression(q)
+	if expr and mathResult then
+		return string.format("الناتج: %s = %s", expr, mathResult)
+	end
+	return "الجواب على (" .. q .. "): اكتب تفاصيل إضافية أو أرقاماً إذا كانت مسألة حسابية."
+end
+
+local function refreshAiFeed()
+	if not aiFeedLbl or not aiFeedLbl.Parent then return end
+	aiFeedLbl.Text = table.concat(aiHistory, "\n\n")
+	if aiScroll and aiScroll.Parent then
+		local lines = select(2, aiFeedLbl.Text:gsub("\n", "")) + 1
+		aiScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(90, lines * 15 + 14))
+	end
+end
+
+local function askAiQuestion(questionText)
+	if not isAliveSession() then return end
+	local clean = tostring(questionText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then return end
+	table.insert(aiHistory, "سؤال: " .. clean)
+	table.insert(aiHistory, "الجواب: " .. buildAiAnswer(clean))
+	while #aiHistory > 12 do table.remove(aiHistory, 1) end
+	playSfx("notify", 1.08, 0.85)
+	refreshAiFeed()
+end
+
+-- نظام كشف القاتل والشريف والأبرياء المأخوذ من سكربت GRAPHITE / 2.3
+local function findToolWord(plr, word)
+	if not plr then return nil end
+	word = string.lower(word)
+	for _, container in ipairs({ plr.Character, plr:FindFirstChildOfClass("Backpack") }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") and string.find(string.lower(item.Name), word, 1, true) then
+					return item
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function hasToolWord(plr, word)
+	return findToolWord(plr, word) ~= nil
+end
+
+local function getRoles()
+	local murd, sher = nil, nil
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if hasToolWord(plr, "knife") then
+			murd = plr
+		elseif hasToolWord(plr, "gun") or hasToolWord(plr, "revolver") then
+			sher = plr
+		end
+	end
+	return murd, sher
+end
+
+local function clearEsp()
+	for plr, h in pairs(highlights) do
+		if h and h.Parent then pcall(function() h:Destroy() end) end
+		highlights[plr] = nil
+	end
+end
+
+local function refreshEsp(murd, sher)
+	if not isAliveSession() or (not espRoles and not espInnocents) then
+		clearEsp()
+		return
+	end
+	local wanted = {}
+	if espRoles then
+		if murd and murd ~= player then wanted[murd] = Color3.fromRGB(255, 65, 65) end
+		if sher and sher ~= player then wanted[sher] = Color3.fromRGB(70, 165, 255) end
+	end
+	if espInnocents then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= player and plr ~= murd and plr ~= sher and not wanted[plr] then
+				wanted[plr] = Color3.fromRGB(70, 225, 125)
+			end
+		end
+	end
+	for plr, h in pairs(highlights) do
+		local c = wanted[plr]
+		if not c or not plr.Character or h.Parent ~= plr.Character then
+			if h and h.Parent then pcall(function() h:Destroy() end) end
+			highlights[plr] = nil
+		else
+			h.FillColor = c
+			h.OutlineColor = c
+		end
+	end
+	for plr, c in pairs(wanted) do
+		if plr.Character and not highlights[plr] then
+			local h = Instance.new("Highlight")
+			h.FillColor = c
+			h.OutlineColor = c
+			h.FillTransparency = 0.45
+			h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			h.Parent = plr.Character
+			highlights[plr] = h
+		end
+	end
+end
+
+-- نظام إنفينيتي جامب: ضغطتين متتاليتين = قفز متتالي | ضغطة مطولة = طيران | رفع اليد = نزول طبيعي
+local function resetJumpInputState()
+	jumpHeld = false
+	doubleTapChainActive = false
+end
+
+local function onJumpInputBegan()
+	if not isAliveSession() or not infinityJumpEnabled then return end
+	local now = os.clock()
+	local sinceLastPress = now - lastJumpPressClock
+	lastJumpPressClock = now
+	jumpHoldStartClock = now
+	jumpHeld = true
+
+	if sinceLastPress <= 0.36 then
+		doubleTapChainActive = true
+		lastMultiJumpClock = 0
+	end
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health > 0 and isPlayerAlive(player) then
+		pcall(function()
+			hum.Jump = true
+			if hum:GetState() ~= Enum.HumanoidStateType.Jumping and hum:GetState() ~= Enum.HumanoidStateType.Freefall then
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			end
+		end)
+	end
+end
+
+local function onJumpInputEnded()
+	jumpHeld = false
+end
+
+local function stepInfinityJump(nowClock, dt)
+	if not infinityJumpEnabled or not isAliveSession() then
+		jumpHeld = false
+		doubleTapChainActive = false
+		return
+	end
+	if not isPlayerAlive(player) then
+		jumpHeld = false
+		doubleTapChainActive = false
+		return
+	end
+
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hrp or not hum or hum.Health <= 0 then return end
+
+	if not jumpHeld then
+		doubleTapChainActive = false
+		return
+	end
+
+	local holdDuration = nowClock - jumpHoldStartClock
+	-- ضغطة مطولة (أكثر من 0.22 ثانية) = طيران مستمر للأعلى طالما اليد ضاغطة
+	if holdDuration >= 0.22 then
+		pcall(function()
+			hum.Sit = false
+			hum.Jump = true
+			local curVel = hrp.AssemblyLinearVelocity
+			local climbSpeed = 34
+			hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, math.max(curVel.Y, climbSpeed), curVel.Z)
+		end)
+		return
+	end
+
+	-- ضغطتين متتاليتين = قفز متتالي سريع
+	if doubleTapChainActive and (nowClock - lastMultiJumpClock) >= 0.14 then
+		lastMultiJumpClock = nowClock
+		pcall(function()
+			hum.Sit = false
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			hum.Jump = true
+			local curVel = hrp.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, math.max(curVel.Y, 44), curVel.Z)
+		end)
+	end
+end
+
+UserInputService.JumpRequest:Connect(function()
+	onJumpInputBegan()
+end)
+
+UserInputService.InputBegan:Connect(function(inp, gameProcessed)
+	if gameProcessed or not isAliveSession() then return end
+	if inp.KeyCode == Enum.KeyCode.Space then
+		onJumpInputBegan()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+	if inp.KeyCode == Enum.KeyCode.Space then
+		onJumpInputEnded()
+	end
+end)
+
+local function getMurdererStomachPosition(murdPlr)
+	if not murdPlr or not murdPlr.Character then return nil end
+	local char = murdPlr.Character
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+	if hrp and hrp:IsA("BasePart") then
+		return hrp.Position + Vector3.new(0, -0.15, 0)
+	end
+	if torso and torso:IsA("BasePart") then
+		return torso.Position + Vector3.new(0, -0.2, 0)
+	end
+	return nil
+end
+
+local function aimCameraAtMurdererStomach(murdPlr, dt)
+	if not aimCamMurderer or not isAliveSession() then return end
+	local curCam = Workspace.CurrentCamera
+	if not curCam then return end
+	camera = curCam
+
+	if not murdPlr or murdPlr.Parent ~= Players or murdPlr == player then return end
+	if not isPlayerAlive(murdPlr) then return end
+
+	local targetStomachPos = getMurdererStomachPosition(murdPlr)
+	if not targetStomachPos then return end
+
+	pcall(function()
+		if curCam.CameraType == Enum.CameraType.Scriptable then
+			curCam.CameraType = Enum.CameraType.Custom
+		end
+		local camPos = curCam.CFrame.Position
+		if (targetStomachPos - camPos).Magnitude < 0.15 then return end
+		local desiredCf = CFrame.lookAt(camPos, targetStomachPos)
+		local alpha = math.clamp((dt or 0.016) * 26, 0.30, 0.92)
+		curCam.CFrame = curCam.CFrame:Lerp(desiredCf, alpha)
+	end)
+end
+
+local function findGunDropPart()
+	local drop = nil
+	pcall(function() drop = Workspace:FindFirstChild("GunDrop", true) end)
+	if not drop then return nil end
+	if drop:IsA("BasePart") then return drop.Parent and drop or nil end
+	local part = drop:FindFirstChildWhichIsA("BasePart", true)
+	return (part and part.Parent) and part or nil
+end
+
+local function createDecoyCharacter(sourceChar, spawnCf)
+	local decoy = nil
+	pcall(function()
+		decoy = Players:CreateHumanoidModelFromUserId(player.UserId)
+	end)
+	if not decoy and sourceChar then
+		pcall(function()
+			sourceChar.Archivable = true
+			decoy = sourceChar:Clone()
+		end)
+	end
+	if not decoy then return nil end
+
+	decoy.Name = "SenaGunDecoyClone"
+	for _, desc in ipairs(decoy:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.Massless = true
+		elseif desc:IsA("Script") or desc:IsA("LocalScript") then
+			pcall(function() desc:Destroy() end)
+		end
+	end
+	decoy.Parent = Workspace
+	pcall(function() decoy:PivotTo(spawnCf) end)
+	return decoy
+end
+
+local function hasSheriffGunTool()
+	return hasToolWord(player, "gun") or hasToolWord(player, "revolver")
+end
+
+local function equipSheriffGunInPlayer(char)
+	if not char then return nil end
+	local bp = player:FindFirstChildOfClass("Backpack")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if equipped then return equipped end
+	if bp then
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") and (string.find(string.lower(item.Name), "gun", 1, true) or string.find(string.lower(item.Name), "revolver", 1, true)) then
+				if hum then pcall(function() hum:EquipTool(item) end) else pcall(function() item.Parent = char end) end
+				return item
+			end
+		end
+		local anyTool = bp:FindFirstChildOfClass("Tool")
+		if anyTool and hum then
+			pcall(function() hum:EquipTool(anyTool) end)
+			return anyTool
+		end
+	end
+	return char:FindFirstChildOfClass("Tool")
+end
+
+local function autoShootAtMurdererStomach(char, murdPlr)
+	if not char or not murdPlr then return end
+	local now = os.clock()
+	if (now - lastShotTime) < 0.22 then return end
+	lastShotTime = now
+
+	local stomachPos = getMurdererStomachPosition(murdPlr)
+	if not stomachPos then return end
+
+	local tool = equipSheriffGunInPlayer(char)
+	if not tool then return end
+
+	pcall(function()
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local flatLook = Vector3.new(stomachPos.X, hrp.Position.Y, stomachPos.Z)
+			hrp.CFrame = CFrame.lookAt(hrp.Position, flatLook)
+		end
+		tool:Activate()
+		for _, desc in ipairs(tool:GetDescendants()) do
+			if desc:IsA("RemoteEvent") then
+				pcall(function() desc:FireServer(stomachPos) end)
+				pcall(function() desc:FireServer(CFrame.lookAt(camera and camera.CFrame.Position or stomachPos, stomachPos)) end)
+			elseif desc:IsA("RemoteFunction") then
+				pcall(function() desc:InvokeServer(stomachPos) end)
+			end
+		end
+	end)
+end
+
+local function collectGunIntoBackpackFast(char, hrp, gunPart)
+	if not char or not hrp or not gunPart or not gunPart.Parent then return false end
+	local originCf = hrp.CFrame
+	pcall(function()
+		if type(firetouchinterest) == "function" then
+			firetouchinterest(hrp, gunPart, 0)
+			task.wait(0.03)
+			firetouchinterest(hrp, gunPart, 1)
+		end
+	end)
+	task.wait(0.05)
+	if hasSheriffGunTool() or not gunPart.Parent then return true end
+	pcall(function()
+		local t0 = os.clock()
+		while gunPart and gunPart.Parent and not hasSheriffGunTool() and (os.clock() - t0) < 0.45 do
+			local curChar = player.Character
+			local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+			if not curChar or not curHrp then break end
+			curChar:PivotTo(gunPart.CFrame + Vector3.new(0, 0.4, 0))
+			zeroVel(curHrp)
+			if type(firetouchinterest) == "function" then
+				pcall(function() firetouchinterest(curHrp, gunPart, 0) end)
+				pcall(function() firetouchinterest(curHrp, gunPart, 1) end)
+			end
+			task.wait(0.04)
+		end
+		local finalChar = player.Character
+		local finalHrp = finalChar and finalChar:FindFirstChild("HumanoidRootPart")
+		if finalChar and finalHrp then
+			finalChar:PivotTo(originCf)
+			zeroVel(finalHrp)
+		end
+	end)
+	return hasSheriffGunTool()
+end
+
+local function runDecoyGunGrabAndShoot(char, hrp, gunPart)
+	if not isAliveSession() or not isPlayerAlive(player) or not char or not hrp or not gunPart or not gunPart.Parent then return end
+	if hasSheriffGunTool() then
+		local murdNow = getRoles()
+		if murdNow and murdNow ~= player and isPlayerAlive(murdNow) then
+			autoShootAtMurdererStomach(char, murdNow)
+		end
+		return
+	end
+
+	busy = true
+	busyStartedClock = os.clock()
+	lastDecoyTime = os.clock()
+
+	task.spawn(function()
+		local decoy = nil
+		pcall(function()
+			decoy = createDecoyCharacter(char, hrp.CFrame)
+			activeDecoyModel = decoy
+			local dHrp = decoy and decoy:FindFirstChild("HumanoidRootPart")
+			local dHum = decoy and decoy:FindFirstChildOfClass("Humanoid")
+			if decoy and dHrp and gunPart and gunPart.Parent then
+				if dHum then pcall(function() dHum:MoveTo(gunPart.Position) end) end
+				local tStart = os.clock()
+				while gunPart and gunPart.Parent and (os.clock() - tStart) < 0.55 do
+					if not decoyGunAndShoot or not isAliveSession() or not isPlayerAlive(player) then break end
+					dHrp.CFrame = gunPart.CFrame + Vector3.new(0, 0.35, 0)
+					zeroVel(dHrp)
+					task.wait(0.04)
+				end
+			end
+			local curChar = player.Character
+			local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+			if curChar and curHrp and gunPart and gunPart.Parent and isPlayerAlive(player) then
+				collectGunIntoBackpackFast(curChar, curHrp, gunPart)
+			end
+			task.wait(0.05)
+			local latestChar = player.Character
+			if latestChar and isPlayerAlive(player) then
+				equipSheriffGunInPlayer(latestChar)
+				local murdNow = getRoles()
+				if murdNow and murdNow ~= player and isPlayerAlive(murdNow) then
+					autoShootAtMurdererStomach(latestChar, murdNow)
+				end
+			end
+		end)
+		if decoy and decoy.Parent then pcall(function() decoy:Destroy() end) end
+		if activeDecoyModel == decoy then activeDecoyModel = nil end
+		busy = false
+	end)
+end
+
+local function findBestSafeCoin(hrp)
+	if not hrp or not hrp.Parent then return nil end
+	local now = os.clock()
+	if cachedSafeCoin and cachedSafeCoin.Parent and cachedSafeCoin:IsA("BasePart") and cachedSafeCoin.Transparency < 0.95 then
+		if (now - lastCoinScanClock) < 0.65 then return cachedSafeCoin end
+	end
+	if (now - lastCoinScanClock) < 0.65 then return nil end
+	lastCoinScanClock = now
+
+	local bestPart, bestDist = nil, math.huge
+	pcall(function()
+		local coinContainer = Workspace:FindFirstChild("CoinContainer") or Workspace
+		for _, desc in ipairs(coinContainer:GetChildren()) do
+			if desc:IsA("BasePart") and desc.Transparency < 0.95 then
+				if string.find(string.lower(desc.Name), "coin", 1, true) then
+					local d = (desc.Position - hrp.Position).Magnitude
+					if d <= coinRadiusVal and d < bestDist then
+						bestDist = d
+						bestPart = desc
+					end
+				end
+			end
+		end
+	end)
+	cachedSafeCoin = bestPart
+	return bestPart
+end
+
+local function performSafeCoinMove(hrp, coinPart)
+	if not isAliveSession() or not isPlayerAlive(player) or not hrp or not hrp.Parent or not coinPart or not coinPart.Parent then return end
+	busy = true
+	busyStartedClock = os.clock()
+	task.spawn(function()
+		pcall(function()
+			local goalPos = coinPart.Position + Vector3.new(0, 1.2, 0)
+			local dist = (goalPos - hrp.Position).Magnitude
+			local dur = math.clamp(dist / 28, 0.08, 1.05)
+			local tw = TweenService:Create(hrp, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(goalPos) })
+			tw:Play()
+			local elapsed = 0
+			while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < (dur + 0.1) do
+				if not safeCoinFarm or not isAliveSession() or not isPlayerAlive(player) or not hrp.Parent or not coinPart.Parent or coinPart.Transparency >= 0.95 then
+					pcall(function() tw:Cancel() end)
+					break
+				end
+				elapsed += RunService.Heartbeat:Wait()
+			end
+			zeroVel(hrp)
+		end)
+		busy = false
+	end)
+end
+
+local ANIM_PRESETS = {
+	{ id = "ninja", name = "نينجا", idle = "rbxassetid://656117400", walk = "rbxassetid://656121766", run = "rbxassetid://656118852", jump = "rbxassetid://656117878" },
+	{ id = "zombie", name = "زومبي", idle = "rbxassetid://616158929", walk = "rbxassetid://616168032", run = "rbxassetid://616163682", jump = "rbxassetid://616161997" },
+	{ id = "levitation", name = "تحليق", idle = "rbxassetid://616006792", walk = "rbxassetid://616013216", run = "rbxassetid://616010382", jump = "rbxassetid://616008936" },
+	{ id = "astronaut", name = "رائد فضاء", idle = "rbxassetid://891621366", walk = "rbxassetid://891667138", run = "rbxassetid://891636393", jump = "rbxassetid://891627522" },
+}
+
+local function applyAnim(char, preset)
+	if not isAliveSession() or not char or not char.Parent or not preset then return end
+	pcall(function()
+		local animate = char:FindFirstChild("Animate")
+		if animate then
+			local map = { idle = preset.idle, walk = preset.walk, run = preset.run, jump = preset.jump }
+			for folderName, animId in pairs(map) do
+				local f = animate:FindFirstChild(folderName)
+				if f and animId then
+					for _, a in ipairs(f:GetChildren()) do
+						if a:IsA("Animation") then a.AnimationId = animId end
+					end
+				end
+			end
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			for _, tr in ipairs(hum:GetPlayingAnimationTracks()) do
+				pcall(function() tr:Stop(0.1) end)
+			end
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
+		end
+	end)
+end
+
+local function clear3DPreview()
+	if previewModel then
+		pcall(function() previewModel:Destroy() end)
+		previewModel = nil
+	end
+end
+
+local function prepare3DModel(model)
+	if not model then return end
+	model.Name = "Sena3DPreviewCharacter"
+	pcall(function() model:PivotTo(CFrame.new(0, 0, 0)) end)
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.Massless = true
+		elseif desc:IsA("Humanoid") then
+			pcall(function() desc.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end)
+		elseif desc:IsA("Script") or desc:IsA("LocalScript") then
+			pcall(function() desc:Destroy() end)
+		end
+	end
+end
+
+local function focus3DCamera(model)
+	if not model or not previewCamera then return end
+	local ok, cf, size = pcall(function() return model:GetBoundingBox() end)
+	local center = (ok and cf) and cf.Position or Vector3.new(0, 2, 0)
+	local maxAxis = (ok and size) and math.max(size.X, size.Y, size.Z) or 5
+	local dist = math.clamp(maxAxis * 1.45, 3.8, 12)
+	local rad = math.rad(previewAngle)
+	local camPos = center + Vector3.new(math.sin(rad) * dist, (size and size.Y * 0.14) or 0.6, math.cos(rad) * dist)
+	pcall(function()
+		previewCamera.FieldOfView = 36
+		previewCamera.CFrame = CFrame.lookAt(camPos, center + Vector3.new(0, 0.25, 0))
+	end)
+end
+
+local function render3DPlayerPreview(plr)
+	if not isAliveSession() or not plr or not previewViewport then return end
+	clear3DPreview()
+	previewAngle = 25
+	task.spawn(function()
+		local built = nil
+		if plr.Character then
+			pcall(function()
+				plr.Character.Archivable = true
+				local clone = plr.Character:Clone()
+				if clone and clone:FindFirstChildWhichIsA("BasePart", true) then built = clone end
+			end)
+		end
+		if not built and tonumber(plr.UserId) then
+			pcall(function()
+				local rig = Players:CreateHumanoidModelFromUserId(tonumber(plr.UserId))
+				if rig and rig:FindFirstChildWhichIsA("BasePart", true) then built = rig end
+			end)
+		end
+		if not isAliveSession() or inspectedPlayerRef ~= plr or not previewViewport or not previewViewport.Parent then
+			if built then pcall(function() built:Destroy() end) end
+			return
+		end
+		if built then
+			prepare3DModel(built)
+			if doesPlayerHaveCreatorBadge(plr) then applyCreatorBadgeToCharacter(built, "صنع ماهر") end
+			built.Parent = previewViewport
+			previewModel = built
+			focus3DCamera(previewModel)
+		end
+	end)
+end
+
+local function render3DPreviewFromNameOrId(nameOrId)
+	if not isAliveSession() or not previewViewport then return end
+	clear3DPreview()
+	previewAngle = 25
+	local clean = tostring(nameOrId or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" then return end
+	task.spawn(function()
+		local targetUserId = tonumber(clean)
+		if not targetUserId then
+			pcall(function() targetUserId = Players:GetUserIdFromNameAsync(clean) end)
+		end
+		if not targetUserId then return end
+		local built = nil
+		pcall(function()
+			local rig = Players:CreateHumanoidModelFromUserId(targetUserId)
+			if rig and rig:FindFirstChildWhichIsA("BasePart", true) then built = rig end
+		end)
+		if not isAliveSession() or not previewViewport or not previewViewport.Parent then
+			if built then pcall(function() built:Destroy() end) end
+			return
+		end
+		if built then
+			prepare3DModel(built)
+			if isConfiguredCreatorBadgeFriend(clean) or isConfiguredCreatorBadgeFriend(targetUserId) then
+				applyCreatorBadgeToCharacter(built, "صنع ماهر")
+			end
+			built.Parent = previewViewport
+			previewModel = built
+			focus3DCamera(previewModel)
+		end
+	end)
+end
+
+local function inspectAccount(targetObjOrName)
+	if not isAliveSession() or not infoCard or not infoText then return end
+	playSfx("click", 1.05, 0.85)
+	if type(targetObjOrName) == "userdata" then
+		local plr = targetObjOrName
+		inspectedPlayerRef = plr
+		infoText.Text = string.format(
+			"الاسم: %s (@%s)\nالشارة: %s\nعمر الحساب: %d يوم",
+			plr.DisplayName or plr.Name,
+			plr.Name,
+			doesPlayerHaveCreatorBadge(plr) and "صنع ماهر" or "عادي",
+			tonumber(plr.AccountAge) or 0
+		)
+		infoCard.Visible = true
+		render3DPlayerPreview(plr)
+		return
+	end
+	local nameStr = tostring(targetObjOrName or "")
+	if nameStr == "" then return end
+	inspectedPlayerRef = nil
+	infoText.Text = string.format(
+		"الاسم: %s\nالشارة: %s\nالحالة: %s",
+		nameStr,
+		isConfiguredCreatorBadgeFriend(nameStr) and "صنع ماهر" or "عادي",
+		isUserBlocked(nameStr) and "محظور" or "نشط"
+	)
+	infoCard.Visible = true
+	render3DPreviewFromNameOrId(nameStr)
+end
+
+local function buildCombinedUsersList()
+	local combined, seen = {}, {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			seen[string.lower(plr.Name)] = true
+			table.insert(combined, {
+				name = plr.Name,
+				displayName = plr.DisplayName,
+				playerObj = plr,
+				hasCreatorBadge = doesPlayerHaveCreatorBadge(plr),
+			})
+		end
+	end
+	for _, extUser in ipairs(knownExternalUsers) do
+		local key = normalizeHandle(extUser.name)
+		if key ~= "" and key ~= string.lower(player.Name) and not seen[key] then
+			seen[key] = true
+			table.insert(combined, {
+				name = extUser.name,
+				displayName = extUser.displayName or extUser.name,
+				playerObj = nil,
+				hasCreatorBadge = extUser.hasCreatorBadge or isConfiguredCreatorBadgeFriend(extUser.name),
+			})
+		end
+	end
+	return combined
+end
+
+rebuildChatUsersList = function()
+	if not usersScroll or not usersScroll.Parent then return end
+	for _, c in ipairs(usersScroll:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+
+	local entries = buildCombinedUsersList()
+	local crossRow = Instance.new("Frame")
+	crossRow.Size = UDim2.new(1, -6, 0, 34)
+	crossRow.BackgroundColor3 = (externalTargetLabel == nil) and Color3.fromRGB(42, 42, 46) or Color3.fromRGB(28, 28, 32)
+	crossRow.BorderSizePixel = 0
+	crossRow.Parent = usersScroll
+	addCorner(crossRow, 6)
+	addStroke(crossRow, Color3.fromRGB(72, 72, 82), 1)
+
+	local crossBtn = Instance.new("TextButton")
+	crossBtn.Size = UDim2.new(1, -10, 1, 0)
+	crossBtn.Position = UDim2.new(0, 6, 0, 0)
+	crossBtn.BackgroundTransparency = 1
+	crossBtn.Text = "الرسائل عبر السيرفرات"
+	crossBtn.TextColor3 = Color3.fromRGB(245, 245, 250)
+	crossBtn.TextSize = 10
+	crossBtn.Font = Enum.Font.GothamBold
+	crossBtn.TextXAlignment = Enum.TextXAlignment.Right
+	crossBtn.Parent = crossRow
+	crossBtn.MouseButton1Click:Connect(function()
+		playSfx("click", 1.0, 0.85)
+		selectedChatUser = nil
+		externalTargetLabel = nil
+		rebuildChatFeed()
+		rebuildChatUsersList()
+	end)
+
+	for _, u in ipairs(entries) do
+		local isSel = (externalTargetLabel and normalizeHandle(externalTargetLabel) == normalizeHandle(u.name))
+		local isBadge = u.hasCreatorBadge or isConfiguredCreatorBadgeFriend(u.name)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 34)
+		row.BackgroundColor3 = isSel and Color3.fromRGB(42, 42, 46) or Color3.fromRGB(28, 28, 32)
+		row.BorderSizePixel = 0
+		row.Parent = usersScroll
+		addCorner(row, 6)
+		addStroke(row, isBadge and Color3.fromRGB(220, 220, 232) or Color3.fromRGB(54, 54, 62), 1)
+
+		local txt = (u.displayName and u.displayName ~= u.name) and (u.displayName .. " (@" .. u.name .. ")") or u.name
+		local nameBtn = Instance.new("TextButton")
+		nameBtn.Size = UDim2.new(1, -46, 1, 0)
+		nameBtn.Position = UDim2.new(0, 6, 0, 0)
+		nameBtn.BackgroundTransparency = 1
+		nameBtn.Text = (isBadge and "★ " or "") .. txt
+		nameBtn.TextColor3 = isBadge and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(235, 235, 242)
+		nameBtn.TextSize = 9.5
+		nameBtn.Font = Enum.Font.GothamBold
+		nameBtn.TextXAlignment = Enum.TextXAlignment.Right
+		nameBtn.TextTruncate = Enum.TextTruncate.AtEnd
+		nameBtn.Parent = row
+		nameBtn.MouseButton1Click:Connect(function()
+			playSfx("click", 1.02, 0.85)
+			selectedChatUser = u.playerObj
+			externalTargetLabel = u.name
+			if kickTargetInput then kickTargetInput.Text = u.name end
+			refreshKickTargetCard(u.name)
+			rebuildChatFeed()
+			rebuildChatUsersList()
+		end)
+
+		local infoBtn = Instance.new("TextButton")
+		infoBtn.Size = UDim2.new(0, 36, 0, 20)
+		infoBtn.Position = UDim2.new(1, -40, 0.5, -10)
+		infoBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
+		infoBtn.Text = "معلومات"
+		infoBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+		infoBtn.TextSize = 9
+		infoBtn.Font = Enum.Font.GothamBold
+		infoBtn.Parent = row
+		addCorner(infoBtn, 5)
+		infoBtn.MouseButton1Click:Connect(function()
+			inspectAccount(u.playerObj or u.name)
+		end)
+	end
+
+	usersScroll.CanvasSize = UDim2.new(0, 0, 0, (1 + #entries) * 38)
+end
+
+local function createRefToggle(parent, titleText, getter, setter, onToggle, pageIndex)
+	local row = Instance.new("Frame")
+	row.Name = titleText
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(44, 44, 49), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -76, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = titleText
+	lbl.TextColor3 = Color3.fromRGB(228, 228, 232)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = row
+
+	local pill = Instance.new("TextButton")
+	pill.Size = UDim2.new(0, 48, 0, 26)
+	pill.Position = UDim2.new(1, -60, 0.5, -13)
+	pill.Text = ""
+	pill.BorderSizePixel = 0
+	pill.Parent = row
+	addCorner(pill, 999)
+
+	local circle = Instance.new("Frame")
+	circle.Size = UDim2.new(0, 20, 0, 20)
+	circle.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	circle.BorderSizePixel = 0
+	circle.Parent = pill
+	addCorner(circle, 999)
+
+	local function refresh(instant)
+		local active = (getter() == true)
+		pill.BackgroundColor3 = active and Color3.fromRGB(235, 235, 240) or Color3.fromRGB(58, 58, 64)
+		circle.BackgroundColor3 = active and Color3.fromRGB(22, 22, 25) or Color3.fromRGB(246, 246, 250)
+		local targetPos = active and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
+		if instant then
+			circle.Position = targetPos
+		else
+			pcall(function()
+				TweenService:Create(circle, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Position = targetPos }):Play()
+			end)
+		end
+	end
+
+	refresh(true)
+	table.insert(switchUpdaters, function() refresh(false) end)
+
+	local function toggleAction()
+		if not isAliveSession() then return end
+		local nxt = not getter()
+		setter(nxt)
+		for _, fn in ipairs(switchUpdaters) do
+			pcall(fn)
+		end
+		playSfx(nxt and "toggleOn" or "toggleOff", nxt and 1.05 or 0.94, 0.9)
+		if onToggle then onToggle(nxt) end
+	end
+
+	pill.MouseButton1Click:Connect(toggleAction)
+	table.insert(searchableRows, { title = titleText, pageIndex = pageIndex or 2, toggleFn = toggleAction })
+end
+
+local function createRefDropdown(parent, labelText, optionsList, getVal, setVal, badgeTag)
+	local row = Instance.new("Frame")
+	row.Name = labelText
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(44, 44, 49), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.42, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(228, 228, 232)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local boxBtn = Instance.new("TextButton")
+	boxBtn.Size = UDim2.new(0.51, 0, 0, 32)
+	boxBtn.Position = UDim2.new(0.46, 0, 0.5, -16)
+	boxBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	boxBtn.Text = ""
+	boxBtn.BorderSizePixel = 0
+	boxBtn.Parent = row
+	addCorner(boxBtn, 7)
+	addStroke(boxBtn, Color3.fromRGB(56, 56, 62), 1)
+
+	local valTxt = Instance.new("TextLabel")
+	valTxt.Size = UDim2.new(0.66, 0, 1, 0)
+	valTxt.Position = UDim2.new(0, 10, 0, 0)
+	valTxt.BackgroundTransparency = 1
+	valTxt.Text = tostring(getVal())
+	valTxt.TextColor3 = Color3.fromRGB(240, 240, 245)
+	valTxt.TextSize = 11
+	valTxt.Font = Enum.Font.GothamBold
+	valTxt.TextXAlignment = Enum.TextXAlignment.Left
+	valTxt.Parent = boxBtn
+
+	local chev = Instance.new("TextLabel")
+	chev.Size = UDim2.new(0, 18, 1, 0)
+	chev.Position = UDim2.new(1, -20, 0, 0)
+	chev.BackgroundTransparency = 1
+	chev.Text = "⌄"
+	chev.TextColor3 = Color3.fromRGB(160, 160, 168)
+	chev.TextSize = 12
+	chev.Font = Enum.Font.GothamBold
+	chev.Parent = boxBtn
+
+	if badgeTag then
+		local bLbl = Instance.new("TextLabel")
+		bLbl.Size = UDim2.new(0, 28, 0, 18)
+		bLbl.Position = UDim2.new(1, -48, 0.5, -9)
+		bLbl.BackgroundColor3 = Color3.fromRGB(50, 50, 56)
+		bLbl.Text = badgeTag
+		bLbl.TextColor3 = Color3.fromRGB(190, 190, 198)
+		bLbl.TextSize = 9.5
+		bLbl.Font = Enum.Font.GothamBold
+		bLbl.Parent = boxBtn
+		addCorner(bLbl, 5)
+	end
+
+	boxBtn.MouseButton1Click:Connect(function()
+		playSfx("click", 1.02, 0.85)
+		local cur = getVal()
+		local idx = 1
+		for i, opt in ipairs(optionsList) do
+			if tostring(opt) == tostring(cur) then
+				idx = (i % #optionsList) + 1
+				break
+			end
+		end
+		local nextOpt = optionsList[idx]
+		setVal(nextOpt)
+		valTxt.Text = tostring(nextOpt)
+	end)
+end
+
+local function createRefSlider(parent, labelText, minVal, maxVal, getVal, setVal, offAtMinText, unitSuffix)
+	local row = Instance.new("Frame")
+	row.Name = labelText
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(44, 44, 49), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.41, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(228, 228, 232)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local track = Instance.new("TextButton")
+	track.Size = UDim2.new(0.35, 0, 0, 6)
+	track.Position = UDim2.new(0.43, 0, 0.5, -3)
+	track.BackgroundColor3 = Color3.fromRGB(58, 58, 64)
+	track.Text = ""
+	track.BorderSizePixel = 0
+	track.Parent = row
+	addCorner(track, 999)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(0.5, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(238, 238, 242)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+	addCorner(fill, 999)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 16, 0, 16)
+	knob.Position = UDim2.new(0.5, -8, 0.5, -8)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	knob.Parent = track
+	addCorner(knob, 999)
+
+	local valBox = Instance.new("TextLabel")
+	valBox.Size = UDim2.new(0, 58, 0, 28)
+	valBox.Position = UDim2.new(1, -68, 0.5, -14)
+	valBox.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	valBox.TextColor3 = Color3.fromRGB(240, 240, 245)
+	valBox.TextSize = 10.5
+	valBox.Font = Enum.Font.GothamBold
+	valBox.Parent = row
+	addCorner(valBox, 7)
+	addStroke(valBox, Color3.fromRGB(54, 54, 60), 1)
+
+	local function syncSlider()
+		local cur = math.clamp(getVal(), minVal, maxVal)
+		local alpha = (maxVal > minVal) and ((cur - minVal) / (maxVal - minVal)) or 0
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		knob.Position = UDim2.new(alpha, -8, 0.5, -8)
+		if offAtMinText and math.floor(cur + 0.5) <= minVal then
+			valBox.Text = offAtMinText
+		else
+			valBox.Text = tostring(math.floor(cur + 0.5)) .. (unitSuffix or "")
+		end
+	end
+	syncSlider()
+
+	local draggingSlider = false
+	local lastTickClock = 0
+	local function applyRatio(rel)
+		local clamped = math.clamp(rel, 0, 1)
+		local newVal = minVal + clamped * (maxVal - minVal)
+		setVal(newVal)
+		syncSlider()
+		local nowT = os.clock()
+		if (nowT - lastTickClock) >= 0.09 then
+			lastTickClock = nowT
+			playSfx("click", 0.9 + clamped * 0.25, 0.55)
+		end
+	end
+
+	track.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			draggingSlider = true
+			applyRatio((inp.Position.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X))
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if draggingSlider and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			applyRatio((inp.Position.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X))
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			draggingSlider = false
+		end
+	end)
+end
+
+local function createRefActionButton(parent, titleText, btnLabel, onClickCallback)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(44, 44, 49), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -112, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = titleText
+	lbl.TextColor3 = Color3.fromRGB(228, 228, 232)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local actBtn = Instance.new("TextButton")
+	actBtn.Size = UDim2.new(0, 88, 0, 28)
+	actBtn.Position = UDim2.new(1, -100, 0.5, -14)
+	actBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 43)
+	actBtn.Text = btnLabel or "تفعيل"
+	actBtn.TextColor3 = Color3.fromRGB(245, 245, 250)
+	actBtn.TextSize = 10.5
+	actBtn.Font = Enum.Font.GothamBold
+	actBtn.Parent = row
+	addCorner(actBtn, 7)
+	addStroke(actBtn, Color3.fromRGB(66, 66, 74), 1)
+	actBtn.MouseButton1Click:Connect(function()
+		if not isAliveSession() then return end
+		playSfx("click", 1.05, 0.9)
+		if onClickCallback then onClickCallback() end
+	end)
+end
+
+local function buildGui()
+	switchUpdaters = {}
+	sizeBtnUpdaters = {}
+	searchableRows = {}
+	clear3DPreview()
+	if gui and gui.Parent then pcall(function() gui:Destroy() end) end
+
+	local parent = getUiParent()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "SENA_HUB_REF_GUI"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	pcall(function() gui:SetAttribute("SenaMM2Version", TARGET_UPDATE_ID) end)
+	gui.Parent = parent
+
+	noticeLbl = Instance.new("TextLabel")
+	noticeLbl.Size = UDim2.new(0, 420, 0, 36)
+	noticeLbl.Position = UDim2.new(0.5, -210, 0.08, 0)
+	noticeLbl.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+	noticeLbl.TextColor3 = Color3.fromRGB(248, 248, 252)
+	noticeLbl.TextSize = 11.5
+	noticeLbl.Font = Enum.Font.GothamBlack
+	noticeLbl.Visible = false
+	noticeLbl.ZIndex = 120
+	noticeLbl.Parent = gui
+	addCorner(noticeLbl, 10)
+	addStroke(noticeLbl, Color3.fromRGB(82, 82, 92), 1.3)
+
+	entryBanner = Instance.new("Frame")
+	entryBanner.Name = "SenaLegendaryEntry"
+	entryBanner.Size = UDim2.new(0, 320, 0, 58)
+	entryBanner.Position = UDim2.new(0.5, -160, 0.5, -29)
+	entryBanner.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+	entryBanner.Visible = false
+	entryBanner.ZIndex = 130
+	entryBanner.Parent = gui
+	addCorner(entryBanner, 12)
+	addStroke(entryBanner, Color3.fromRGB(210, 210, 222), 1.5)
+
+	local entryTitle = Instance.new("TextLabel")
+	entryTitle.Size = UDim2.new(1, -20, 0, 24)
+	entryTitle.Position = UDim2.new(0, 10, 0, 8)
+	entryTitle.BackgroundTransparency = 1
+	entryTitle.Text = "⚡ SENA HUB"
+	entryTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	entryTitle.TextSize = 14
+	entryTitle.Font = Enum.Font.GothamBlack
+	entryTitle.ZIndex = 131
+	entryTitle.Parent = entryBanner
+
+	local entrySub = Instance.new("TextLabel")
+	entrySub.Size = UDim2.new(1, -20, 0, 16)
+	entrySub.Position = UDim2.new(0, 10, 0, 32)
+	entrySub.BackgroundTransparency = 1
+	entrySub.Text = "مرحباً بك يا ماهر • جاري فتح الواجهة"
+	entrySub.TextColor3 = Color3.fromRGB(175, 175, 188)
+	entrySub.TextSize = 10
+	entrySub.Font = Enum.Font.GothamBold
+	entrySub.ZIndex = 131
+	entrySub.Parent = entryBanner
+
+	crosshairDot = Instance.new("Frame")
+	crosshairDot.Name = "SenaCrosshair"
+	crosshairDot.Size = UDim2.new(0, 10, 0, 10)
+	crosshairDot.Position = UDim2.new(0.5, -5, 0.5, -5)
+	crosshairDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	crosshairDot.BorderSizePixel = 0
+	crosshairDot.Visible = false
+	crosshairDot.ZIndex = 110
+	crosshairDot.Parent = gui
+	addCorner(crosshairDot, 999)
+	addStroke(crosshairDot, Color3.fromRGB(14, 14, 18), 1.5)
+
+	quickButtonsBar = Instance.new("Frame")
+	quickButtonsBar.Name = "SenaQuickButtonsBar"
+	quickButtonsBar.Size = UDim2.new(0, 232, 0, 38)
+	quickButtonsBar.Position = UDim2.new(0.5, -116, 0.84, 0)
+	quickButtonsBar.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+	quickButtonsBar.Visible = false
+	quickButtonsBar.ZIndex = 112
+	quickButtonsBar.Parent = gui
+	addCorner(quickButtonsBar, 10)
+	addStroke(quickButtonsBar, Color3.fromRGB(64, 64, 72), 1.2)
+
+	local qbAim = Instance.new("TextButton")
+	qbAim.Size = UDim2.new(0.46, 0, 0, 26)
+	qbAim.Position = UDim2.new(0.03, 0, 0.5, -13)
+	qbAim.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
+	qbAim.Text = "اتجاه الكاميرا"
+	qbAim.TextColor3 = Color3.fromRGB(248, 248, 252)
+	qbAim.TextSize = 10
+	qbAim.Font = Enum.Font.GothamBold
+	qbAim.Parent = quickButtonsBar
+	addCorner(qbAim, 7)
+	qbAim.MouseButton1Click:Connect(function()
+		aimCamMurderer = not aimCamMurderer
+		for _, fn in ipairs(switchUpdaters) do pcall(fn) end
+		notify("اتجاه الكاميرا نحو القاتل: " .. (aimCamMurderer and "مفعل" or "متوقف"), Color3.fromRGB(248, 248, 252), 1.6, "notify")
+	end)
+
+	local qbDecoy = Instance.new("TextButton")
+	qbDecoy.Size = UDim2.new(0.46, 0, 0, 26)
+	qbDecoy.Position = UDim2.new(0.51, 0, 0.5, -13)
+	qbDecoy.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
+	qbDecoy.Text = "جلب وإطلاق"
+	qbDecoy.TextColor3 = Color3.fromRGB(248, 248, 252)
+	qbDecoy.TextSize = 10
+	qbDecoy.Font = Enum.Font.GothamBold
+	qbDecoy.Parent = quickButtonsBar
+	addCorner(qbDecoy, 7)
+	qbDecoy.MouseButton1Click:Connect(function()
+		decoyGunAndShoot = not decoyGunAndShoot
+		for _, fn in ipairs(switchUpdaters) do pcall(fn) end
+		notify("جلب السلاح وإطلاق النار: " .. (decoyGunAndShoot and "مفعل" or "متوقف"), Color3.fromRGB(248, 248, 252), 1.6, "notify")
+	end)
+
+	local btnW, btnH = 116, 40
+	local initBtnX, _, initBtnY = getSafeScreenBounds(btnW, btnH)
+
+	restoreBtn = Instance.new("TextButton")
+	restoreBtn.Name = "SenaFloatingMoveBtn"
+	restoreBtn.Size = UDim2.new(0, btnW, 0, btnH)
+	restoreBtn.Position = UDim2.new(0, initBtnX, 0, initBtnY)
+	restoreBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+	restoreBtn.Text = "SENA HUB"
+	restoreBtn.TextColor3 = Color3.fromRGB(250, 250, 254)
+	restoreBtn.TextSize = 11.5
+	restoreBtn.Font = Enum.Font.GothamBlack
+	restoreBtn.AutoButtonColor = false
+	restoreBtn.Active = true
+	restoreBtn.Visible = false
+	restoreBtn.ZIndex = 115
+	restoreBtn.Parent = gui
+	addCorner(restoreBtn, 10)
+	addStroke(restoreBtn, Color3.fromRGB(72, 72, 80), 1.4)
+
+	local btnDragging = false
+	local btnMovedDistance = 0
+	local btnDragStartPos = Vector2.zero
+	local btnStartFramePos = restoreBtn.Position
+
+	restoreBtn.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			btnDragging = true
+			btnMovedDistance = 0
+			btnDragStartPos = inp.Position
+			btnStartFramePos = restoreBtn.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(inp)
+		if btnDragging and restoreBtn and restoreBtn.Parent and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local delta = inp.Position - btnDragStartPos
+			btnMovedDistance = math.max(btnMovedDistance, delta.Magnitude)
+			local minX, maxX, minY, maxY = getSafeScreenBounds(btnW, btnH)
+			local clampedX = math.clamp(btnStartFramePos.X.Offset + delta.X, minX, maxX)
+			local clampedY = math.clamp(btnStartFramePos.Y.Offset + delta.Y, minY, maxY)
+			restoreBtn.Position = UDim2.new(0, clampedX, 0, clampedY)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(inp)
+		if btnDragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+			btnDragging = false
+			if btnMovedDistance < 8 then
+				task.spawn(playLegendaryEntryAndOpen)
+			end
+		end
+	end)
+
+	local vpSize = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	local frameW = math.clamp(vpSize.X * 0.84, 620, 860)
+	local frameH = math.clamp(vpSize.Y * 0.78, 340, 440)
+	local railW = 44
+	local initFrameX, _, initFrameY = getSafeScreenBounds(frameW, frameH)
+
+	mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0, frameW, 0, frameH)
+	mainFrame.Position = UDim2.new(0, initFrameX, 0, initFrameY)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Active = true
+	mainFrame.Parent = gui
+	addCorner(mainFrame, 12)
+	addStroke(mainFrame, Color3.fromRGB(48, 48, 54), 1.2)
+
+	uiScaleObj = Instance.new("UIScale")
+	uiScaleObj.Scale = getMenuScaleFactor()
+	uiScaleObj.Parent = mainFrame
+
+	local leftIconRail = Instance.new("Frame")
+	leftIconRail.Size = UDim2.new(0, railW, 1, 0)
+	leftIconRail.Position = UDim2.new(0, 0, 0, 0)
+	leftIconRail.BackgroundColor3 = Color3.fromRGB(17, 17, 20)
+	leftIconRail.BorderSizePixel = 0
+	leftIconRail.ZIndex = 10
+	leftIconRail.Parent = mainFrame
+	addCorner(leftIconRail, 12)
+
+	local railDivider = Instance.new("Frame")
+	railDivider.Size = UDim2.new(0, 1, 1, 0)
+	railDivider.Position = UDim2.new(1, -1, 0, 0)
+	railDivider.BackgroundColor3 = Color3.fromRGB(38, 38, 43)
+	railDivider.BorderSizePixel = 0
+	railDivider.ZIndex = 11
+	railDivider.Parent = leftIconRail
+
+	local railIcons = {
+		{ icon = "⌂", title = "Home", pageIdx = 1 },
+		{ icon = "○", title = "Combat", pageIdx = 2 },
+		{ icon = "⚲", title = "ESP", pageIdx = 3 },
+		{ icon = "✦", title = "Skin & AI", pageIdx = 4 },
+		{ icon = "☺", title = "Players", pageIdx = 5 },
+		{ icon = "⚙", title = "Settings", pageIdx = 6 },
+	}
+
+	local railButtons = {}
+	for i, item in ipairs(railIcons) do
+		local ib = Instance.new("TextButton")
+		ib.Size = UDim2.new(0, 30, 0, 30)
+		ib.Position = UDim2.new(0.5, -15, 0, 10 + (i - 1) * 38)
+		ib.BackgroundColor3 = (i == 1) and Color3.fromRGB(42, 42, 47) or Color3.fromRGB(17, 17, 20)
+		ib.Text = item.icon
+		ib.TextColor3 = (i == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 158)
+		ib.TextSize = 13
+		ib.Font = Enum.Font.GothamBold
+		ib.AutoButtonColor = false
+		ib.ZIndex = 12
+		ib.Parent = leftIconRail
+		addCorner(ib, 8)
+		table.insert(railButtons, { btn = ib, title = item.title, pageIdx = item.pageIdx })
+	end
+
+	local railAvatarBtn = Instance.new("ImageButton")
+	railAvatarBtn.Size = UDim2.new(0, 28, 0, 28)
+	railAvatarBtn.Position = UDim2.new(0.5, -14, 1, -38)
+	railAvatarBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	railAvatarBtn.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	railAvatarBtn.ZIndex = 12
+	railAvatarBtn.Parent = leftIconRail
+	addCorner(railAvatarBtn, 999)
+	addStroke(railAvatarBtn, Color3.fromRGB(82, 82, 90), 1)
+	railAvatarBtn.MouseButton1Click:Connect(function()
+		applyMenuMinimizeState(true)
+	end)
+
+	local contentArea = Instance.new("Frame")
+	contentArea.Size = UDim2.new(1, -railW, 1, 0)
+	contentArea.Position = UDim2.new(0, railW, 0, 0)
+	contentArea.BackgroundTransparency = 1
+	contentArea.ZIndex = 5
+	contentArea.Parent = mainFrame
+
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, -16, 0, 42)
+	topBar.Position = UDim2.new(0, 10, 0, 8)
+	topBar.BackgroundTransparency = 1
+	topBar.ZIndex = 10
+	topBar.Parent = contentArea
+
+	local headerTitleLbl = Instance.new("TextLabel")
+	headerTitleLbl.Size = UDim2.new(0, 148, 1, 0)
+	headerTitleLbl.Position = UDim2.new(0, 0, 0, 0)
+	headerTitleLbl.BackgroundTransparency = 1
+	headerTitleLbl.Text = "Cày Cuốc"
+	headerTitleLbl.TextColor3 = Color3.fromRGB(246, 246, 250)
+	headerTitleLbl.TextSize = 18
+	headerTitleLbl.Font = Enum.Font.GothamBlack
+	headerTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	headerTitleLbl.Parent = topBar
+
+	local subTabsScroll = Instance.new("ScrollingFrame")
+	subTabsScroll.Size = UDim2.new(1, -192, 0, 32)
+	subTabsScroll.Position = UDim2.new(0, 152, 0.5, -16)
+	subTabsScroll.BackgroundTransparency = 1
+	subTabsScroll.ScrollBarThickness = 0
+	subTabsScroll.CanvasSize = UDim2.new(0, 460, 0, 32)
+	subTabsScroll.Parent = topBar
+
+	local subTabsLayout = Instance.new("UIListLayout")
+	subTabsLayout.FillDirection = Enum.FillDirection.Horizontal
+	subTabsLayout.Padding = UDim.new(0, 6)
+	subTabsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	subTabsLayout.Parent = subTabsScroll
+
+	local subTabNames = {
+		"Chuồng Ấp",
+		"Máy Tập",
+		"Đột Biến",
+		"Bán",
+		"Dung Hợp",
+		"Ưu Tiên",
+	}
+
+	local subTabBtns = {}
+	for idx, tName in ipairs(subTabNames) do
+		local tb = Instance.new("TextButton")
+		tb.Size = UDim2.new(0, 74, 0, 28)
+		tb.BackgroundColor3 = (idx == 1) and Color3.fromRGB(64, 64, 70) or Color3.fromRGB(22, 22, 25)
+		tb.Text = tName
+		tb.TextColor3 = (idx == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(152, 152, 160)
+		tb.TextSize = 10.5
+		tb.Font = Enum.Font.GothamBold
+		tb.BorderSizePixel = 0
+		tb.Parent = subTabsScroll
+		addCorner(tb, 7)
+		table.insert(subTabBtns, { btn = tb, idx = idx })
+	end
+
+	local minBtn = Instance.new("TextButton")
+	minBtn.Size = UDim2.new(0, 28, 0, 28)
+	minBtn.Position = UDim2.new(1, -28, 0.5, -14)
+	minBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 36)
+	minBtn.Text = "↙"
+	minBtn.TextColor3 = Color3.fromRGB(240, 240, 246)
+	minBtn.TextSize = 12
+	minBtn.Font = Enum.Font.GothamBold
+	minBtn.Parent = topBar
+	addCorner(minBtn, 7)
+	addStroke(minBtn, Color3.fromRGB(54, 54, 60), 1)
+	minBtn.MouseButton1Click:Connect(function()
+		applyMenuMinimizeState(true)
+	end)
+
+	local dragging, dragStart, startAbsPos = false, Vector2.zero, Vector2.zero
+	local function bindDrag(handleObj)
+		handleObj.InputBegan:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				dragStart = inp.Position
+				local vpCur = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+				startAbsPos = Vector2.new(
+					mainFrame.Position.X.Scale * vpCur.X + mainFrame.Position.X.Offset,
+					mainFrame.Position.Y.Scale * vpCur.Y + mainFrame.Position.Y.Offset
+				)
+			end
+		end)
+	end
+	bindDrag(topBar)
+	bindDrag(leftIconRail)
+	UserInputService.InputChanged:Connect(function(inp)
+		if dragging and mainFrame and mainFrame.Parent and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local d = inp.Position - dragStart
+			local scale = (uiScaleObj and uiScaleObj.Parent) and uiScaleObj.Scale or 1
+			local minX, maxX, minY, maxY = getSafeScreenBounds(frameW * scale, frameH * scale)
+			local clampedX = math.clamp(startAbsPos.X + d.X, minX, maxX)
+			local clampedY = math.clamp(startAbsPos.Y + d.Y, minY, maxY)
+			mainFrame.Position = UDim2.new(0, clampedX, 0, clampedY)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+
+	local pagesHost = Instance.new("Frame")
+	pagesHost.Size = UDim2.new(1, -16, 1, -54)
+	pagesHost.Position = UDim2.new(0, 8, 0, 50)
+	pagesHost.BackgroundTransparency = 1
+	pagesHost.ZIndex = 6
+	pagesHost.Parent = contentArea
+
+	local function createTwoColView(visibleFlag)
+		local pg = Instance.new("Frame")
+		pg.Size = UDim2.new(1, 0, 1, 0)
+		pg.BackgroundTransparency = 1
+		pg.Visible = visibleFlag
+		pg.Parent = pagesHost
+
+		local lScroll = Instance.new("ScrollingFrame")
+		lScroll.Size = UDim2.new(0.492, -4, 1, -4)
+		lScroll.Position = UDim2.new(0, 0, 0, 2)
+		lScroll.BackgroundTransparency = 1
+		lScroll.ScrollBarThickness = 2
+		lScroll.CanvasSize = UDim2.new(0, 0, 0, 420)
+		lScroll.Parent = pg
+
+		local rScroll = Instance.new("ScrollingFrame")
+		rScroll.Size = UDim2.new(0.492, -4, 1, -4)
+		rScroll.Position = UDim2.new(0.508, 0, 0, 2)
+		rScroll.BackgroundTransparency = 1
+		rScroll.ScrollBarThickness = 2
+		rScroll.CanvasSize = UDim2.new(0, 0, 0, 420)
+		rScroll.Parent = pg
+
+		local lLay = Instance.new("UIListLayout")
+		lLay.Padding = UDim.new(0, 7)
+		lLay.Parent = lScroll
+
+		local rLay = Instance.new("UIListLayout")
+		rLay.Padding = UDim.new(0, 7)
+		rLay.Parent = rScroll
+
+		return pg, lScroll, rScroll
+	end
+
+	-- 1) الصفحة الرئيسية
+	local homePage, homeLeft, homeRight = createTwoColView(true)
+
+	local statusBanner = Instance.new("Frame")
+	statusBanner.Size = UDim2.new(1, 0, 0, 38)
+	statusBanner.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	statusBanner.Parent = homeLeft
+	addCorner(statusBanner, 8)
+	addStroke(statusBanner, Color3.fromRGB(44, 44, 49), 1)
+
+	local statusBannerLbl = Instance.new("TextLabel")
+	statusBannerLbl.Size = UDim2.new(1, -16, 1, 0)
+	statusBannerLbl.Position = UDim2.new(0, 10, 0, 0)
+	statusBannerLbl.BackgroundTransparency = 1
+	statusBannerLbl.Text = "chuồng 25/30 - 0 trứng(s) Sẵn sàng tới Đặt trứng vào chuồng"
+	statusBannerLbl.TextColor3 = Color3.fromRGB(168, 168, 176)
+	statusBannerLbl.TextSize = 10
+	statusBannerLbl.Font = Enum.Font.GothamBold
+	statusBannerLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusBannerLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	statusBannerLbl.Parent = statusBanner
+
+	createRefToggle(homeLeft, "Tự động đặt trứng", function() return safeCoinFarm end, function(v) safeCoinFarm = v end, nil, 1)
+	createRefToggle(homeLeft, "Đặt trứng vào chuồng và hatch thiếu trong Chỉ mục trứng", function() return decoyGunAndShoot end, function(v) decoyGunAndShoot = v end, nil, 1)
+	createRefToggle(homeLeft, "Đặt trứng vào chuồng và hatch limited tundra Boss index trứng", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, nil, 1)
+	createRefDropdown(homeLeft, "Đặt khi", { "Luôn luôn", "Khi đầy", "Khi ريبيرث" }, function() return priorityMode end, function(v) priorityMode = v end)
+	createRefDropdown(homeLeft, "Ưu tiên đặt", { "Giá trị cao nhất", "النادر أولاً", "الأقرب" }, function() return targetSortMode end, function(v) targetSortMode = v end)
+	createRefDropdown(homeLeft, "Độ hiếm", { "Thánh Thần", "أسطوري", "نادر" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
+
+	createRefToggle(homeRight, "Tự động ấp trứng", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 1)
+	createRefToggle(homeRight, "Trang bị pet mạnh nhất", function() return antiFling end, function(v) antiFling = v end, nil, 1)
+
+	local countersRow = Instance.new("Frame")
+	countersRow.Size = UDim2.new(1, 0, 0, 52)
+	countersRow.BackgroundTransparency = 1
+	countersRow.Parent = homeRight
+
+	local leftStatBox = Instance.new("Frame")
+	leftStatBox.Size = UDim2.new(0.49, -3, 1, 0)
+	leftStatBox.Position = UDim2.new(0, 0, 0, 0)
+	leftStatBox.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	leftStatBox.Parent = countersRow
+	addCorner(leftStatBox, 8)
+	addStroke(leftStatBox, Color3.fromRGB(44, 44, 49), 1)
+
+	fpsValueLbl = Instance.new("TextLabel")
+	fpsValueLbl.Size = UDim2.new(1, -12, 0, 18)
+	fpsValueLbl.Position = UDim2.new(0, 10, 0, 7)
+	fpsValueLbl.BackgroundTransparency = 1
+	fpsValueLbl.Text = "SẴN SÀNG ẤP"
+	fpsValueLbl.TextColor3 = Color3.fromRGB(228, 228, 234)
+	fpsValueLbl.TextSize = 10.5
+	fpsValueLbl.Font = Enum.Font.GothamBlack
+	fpsValueLbl.TextXAlignment = Enum.TextXAlignment.Left
+	fpsValueLbl.Parent = leftStatBox
+
+	playersStatLbl = Instance.new("TextLabel")
+	playersStatLbl.Size = UDim2.new(1, -12, 0, 16)
+	playersStatLbl.Position = UDim2.new(0, 10, 0, 26)
+	playersStatLbl.BackgroundTransparency = 1
+	playersStatLbl.Text = "1"
+	playersStatLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	playersStatLbl.TextSize = 11.5
+	playersStatLbl.Font = Enum.Font.GothamBold
+	playersStatLbl.TextXAlignment = Enum.TextXAlignment.Left
+	playersStatLbl.Parent = leftStatBox
+
+	local rightStatBox = Instance.new("Frame")
+	rightStatBox.Size = UDim2.new(0.49, -3, 1, 0)
+	rightStatBox.Position = UDim2.new(0.51, 3, 0, 0)
+	rightStatBox.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	rightStatBox.Parent = countersRow
+	addCorner(rightStatBox, 8)
+	addStroke(rightStatBox, Color3.fromRGB(44, 44, 49), 1)
+
+	pingValueLbl = Instance.new("TextLabel")
+	pingValueLbl.Size = UDim2.new(1, -12, 0, 18)
+	pingValueLbl.Position = UDim2.new(0, 10, 0, 7)
+	pingValueLbl.BackgroundTransparency = 1
+	pingValueLbl.Text = "ĐÃ ẤP"
+	pingValueLbl.TextColor3 = Color3.fromRGB(228, 228, 234)
+	pingValueLbl.TextSize = 10.5
+	pingValueLbl.Font = Enum.Font.GothamBlack
+	pingValueLbl.TextXAlignment = Enum.TextXAlignment.Left
+	pingValueLbl.Parent = rightStatBox
+
+	sessionStatLbl = Instance.new("TextLabel")
+	sessionStatLbl.Size = UDim2.new(1, -12, 0, 16)
+	sessionStatLbl.Position = UDim2.new(0, 10, 0, 26)
+	sessionStatLbl.BackgroundTransparency = 1
+	sessionStatLbl.Text = "0"
+	sessionStatLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	sessionStatLbl.TextSize = 11.5
+	sessionStatLbl.Font = Enum.Font.GothamBold
+	sessionStatLbl.TextXAlignment = Enum.TextXAlignment.Left
+	sessionStatLbl.Parent = rightStatBox
+
+	createRefDropdown(homeRight, "Độ hiếm", { "Thánh Thần", "أسطوري", "نادر" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
+	createRefDropdown(homeRight, "Chỉ những trứng này", { "Không có", "الكل", "نادر" }, function() return targetSortMode end, function(v) targetSortMode = v end)
+	createRefDropdown(homeRight, "Đột biến", { "Không có", "ذهبي", "ألماسي" }, function() return priorityMode end, function(v) priorityMode = v end)
+	createRefSlider(homeRight, "Giá trị tối thiểu /s", 0, 1000, function() return minValueCap end, function(v) minValueCap = v end, "Tắt", "/s")
+	createRefSlider(homeRight, "Giá trị tối đa /s", 100, 1000, function() return maxValueCap end, function(v) maxValueCap = v end, nil, "B/s")
+
+	-- 2) صفحة Combat
+	local combatPage, combatLeft, combatRight = createTwoColView(false)
+	createRefToggle(combatLeft, "إنفينيتي جامب (ضغطتين/مطول)", function() return infinityJumpEnabled end, function(v) infinityJumpEnabled = v end, function(nxt)
+		if not nxt then
+			resetJumpInputState()
+		else
+			notify("ضغطتين = قفز متتالي | ضغطة مطولة = طيران", Color3.fromRGB(248, 248, 252), 2.2, "notify")
+		end
+	end, 2)
+	createRefToggle(combatLeft, "اتجاه الكاميرا نحو القاتل", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, function(nxt)
+		local m = getRoles()
+		if nxt and m and m ~= player then
+			aimCameraAtMurdererStomach(m, 0.05)
+			notify("تم تفعيل اتجاه الكاميرا نحو القاتل", Color3.fromRGB(248, 248, 252), 1.8, "notify")
+		end
+	end, 2)
+	createRefToggle(combatLeft, "شخصية وهمية لجلب السلاح وإطلاق النار", function() return decoyGunAndShoot end, function(v) decoyGunAndShoot = v end, nil, 2)
+	createRefToggle(combatLeft, "تجميع العملات الآمن", function() return safeCoinFarm end, function(v) safeCoinFarm = v end, nil, 2)
+	createRefSlider(combatRight, "نطاق العملات", 20, 250, function() return coinRadiusVal end, function(val) coinRadiusVal = val end, nil, "m")
+	createRefToggle(combatRight, "مؤشر التصويب (Crosshair)", function() return crosshairEnabled end, function(v)
+		crosshairEnabled = v
+		if crosshairDot then crosshairDot.Visible = v end
+	end, nil, 2)
+	createRefToggle(combatRight, "إظهار أزرار الوصول السريع", function() return floatingQuickButtons end, function(v)
+		floatingQuickButtons = v
+		if quickButtonsBar then quickButtonsBar.Visible = v end
+	end, nil, 2)
+
+	-- 3) صفحة ESP
+	local espPage, espLeft, espRight = createTwoColView(false)
+	createRefToggle(espLeft, "كشف القاتل والشرف (ESP)", function() return espRoles end, function(v) espRoles = v end, function()
+		local m, s = getRoles()
+		refreshEsp(m, s)
+	end, 3)
+	createRefToggle(espRight, "كشف الأبرياء (ESP)", function() return espInnocents end, function(v) espInnocents = v end, function()
+		local m, s = getRoles()
+		refreshEsp(m, s)
+	end, 3)
+	createRefActionButton(espRight, "تحديث كشف القاتل والشريف الآن", "تحديث", function()
+		local m, s = getRoles()
+		refreshEsp(m, s)
+		local murdName = (m and m.DisplayName) or "غير محدد"
+		local sherName = (s and s.DisplayName) or "غير محدد"
+		notify("القاتل: " .. murdName .. " | الشريف: " .. sherName, Color3.fromRGB(248, 248, 252), 2.4, "notify")
+	end)
+
+	-- 4) صفحة Skin & AI
+	local skinAiPage, skinAiLeft, skinAiRight = createTwoColView(false)
+	createRefToggle(skinAiLeft, "تفعيل مبدل المظاهر (Skin Changer)", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 4)
+	createRefToggle(skinAiLeft, "حماية من الفليق", function() return antiFling end, function(v) antiFling = v end, nil, 4)
+	createRefToggle(skinAiLeft, "الاختفاء (محلي)", function() return invisible end, function(v) invisible = v end, function(nxt)
+		if not nxt and next(savedTrans) ~= nil then
+			for obj, tr in pairs(savedTrans) do
+				if obj and obj.Parent then obj.Transparency = tr end
+			end
+			savedTrans = {}
+		end
+	end, 4)
+
+	local animCard = Instance.new("Frame")
+	animCard.Size = UDim2.new(1, 0, 0, 74)
+	animCard.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	animCard.Parent = skinAiLeft
+	addCorner(animCard, 8)
+	addStroke(animCard, Color3.fromRGB(44, 44, 49), 1)
+
+	local animLbl = Instance.new("TextLabel")
+	animLbl.Size = UDim2.new(1, -14, 0, 20)
+	animLbl.Position = UDim2.new(0, 7, 0, 6)
+	animLbl.BackgroundTransparency = 1
+	animLbl.Text = "حركات الشخصية"
+	animLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	animLbl.TextSize = 11
+	animLbl.Font = Enum.Font.GothamBold
+	animLbl.TextXAlignment = Enum.TextXAlignment.Right
+	animLbl.Parent = animCard
+
+	for idx, preset in ipairs(ANIM_PRESETS) do
+		local ab = Instance.new("TextButton")
+		ab.Size = UDim2.new(0.225, 0, 0, 26)
+		ab.Position = UDim2.new(0.03 + (idx - 1) * 0.242, 0, 0, 34)
+		ab.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+		ab.Text = preset.name
+		ab.TextColor3 = Color3.fromRGB(245, 245, 250)
+		ab.TextSize = 9.5
+		ab.Font = Enum.Font.GothamBold
+		ab.Parent = animCard
+		addCorner(ab, 6)
+		ab.MouseButton1Click:Connect(function()
+			playSfx("toggleOn", 1.05, 0.9)
+			selectedAnimId = preset.id
+			lastAnimChar = nil
+			lastAnimApplyClock = 0
+			if player.Character then applyAnim(player.Character, preset) end
+			notify("تم تطبيق حركة: " .. preset.name, Color3.fromRGB(248, 248, 252), 2.0, "notify")
+		end)
+	end
+
+	local aiCard = Instance.new("Frame")
+	aiCard.Size = UDim2.new(1, 0, 0, 250)
+	aiCard.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	aiCard.Parent = skinAiRight
+	addCorner(aiCard, 8)
+	addStroke(aiCard, Color3.fromRGB(44, 44, 49), 1)
+
+	aiScroll = Instance.new("ScrollingFrame")
+	aiScroll.Size = UDim2.new(0.95, 0, 0.76, 0)
+	aiScroll.Position = UDim2.new(0.025, 0, 0.04, 0)
+	aiScroll.BackgroundColor3 = Color3.fromRGB(19, 19, 22)
+	aiScroll.ScrollBarThickness = 2
+	aiScroll.Parent = aiCard
+	addCorner(aiScroll, 7)
+
+	aiFeedLbl = Instance.new("TextLabel")
+	aiFeedLbl.Size = UDim2.new(0.94, 0, 1, -6)
+	aiFeedLbl.Position = UDim2.new(0.03, 0, 0, 3)
+	aiFeedLbl.BackgroundTransparency = 1
+	aiFeedLbl.Text = ""
+	aiFeedLbl.TextColor3 = Color3.fromRGB(242, 242, 246)
+	aiFeedLbl.TextSize = 10
+	aiFeedLbl.Font = Enum.Font.GothamBold
+	aiFeedLbl.TextWrapped = true
+	aiFeedLbl.TextXAlignment = Enum.TextXAlignment.Right
+	aiFeedLbl.Parent = aiScroll
+
+	aiInput = Instance.new("TextBox")
+	aiInput.Size = UDim2.new(0.68, 0, 0, 28)
+	aiInput.Position = UDim2.new(0.025, 0, 0.85, 0)
+	aiInput.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	aiInput.Text = ""
+	aiInput.PlaceholderText = "اسأل AI أو اكتب 1+1..."
+	aiInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+	aiInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	aiInput.TextSize = 10
+	aiInput.Font = Enum.Font.GothamBold
+	aiInput.Parent = aiCard
+	addCorner(aiInput, 7)
+
+	local aiBtn = Instance.new("TextButton")
+	aiBtn.Size = UDim2.new(0.24, 0, 0, 28)
+	aiBtn.Position = UDim2.new(0.735, 0, 0.85, 0)
+	aiBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
+	aiBtn.Text = "اسأل AI"
+	aiBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	aiBtn.TextSize = 10
+	aiBtn.Font = Enum.Font.GothamBold
+	aiBtn.Parent = aiCard
+	addCorner(aiBtn, 7)
+
+	local function handleAiSend()
+		local q = aiInput.Text
+		aiInput.Text = ""
+		askAiQuestion(q)
+	end
+	aiBtn.MouseButton1Click:Connect(handleAiSend)
+	aiInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then handleAiSend() end
+	end)
+
+	-- 5) صفحة Players
+	local playersPage, playersLeft, playersRight = createTwoColView(false)
+
+	local kickCard = Instance.new("Frame")
+	kickCard.Size = UDim2.new(1, 0, 0, 80)
+	kickCard.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	kickCard.Parent = playersLeft
+	addCorner(kickCard, 8)
+	addStroke(kickCard, Color3.fromRGB(44, 44, 49), 1)
+
+	kickTargetAvatarImg = Instance.new("ImageLabel")
+	kickTargetAvatarImg.Size = UDim2.new(0, 26, 0, 26)
+	kickTargetAvatarImg.Position = UDim2.new(1, -34, 0, 8)
+	kickTargetAvatarImg.BackgroundColor3 = Color3.fromRGB(19, 19, 22)
+	kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	kickTargetAvatarImg.Parent = kickCard
+	addCorner(kickTargetAvatarImg, 999)
+
+	kickTargetNameLbl = Instance.new("TextLabel")
+	kickTargetNameLbl.Size = UDim2.new(0.48, 0, 0, 26)
+	kickTargetNameLbl.Position = UDim2.new(0.35, 0, 0, 8)
+	kickTargetNameLbl.BackgroundTransparency = 1
+	kickTargetNameLbl.Text = "اكتب اسم خويك"
+	kickTargetNameLbl.TextColor3 = Color3.fromRGB(248, 248, 252)
+	kickTargetNameLbl.TextSize = 10
+	kickTargetNameLbl.Font = Enum.Font.GothamBold
+	kickTargetNameLbl.TextXAlignment = Enum.TextXAlignment.Right
+	kickTargetNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	kickTargetNameLbl.Parent = kickCard
+
+	local kickBtn = Instance.new("TextButton")
+	kickBtn.Size = UDim2.new(0.30, 0, 0, 24)
+	kickBtn.Position = UDim2.new(0.025, 0, 0, 9)
+	kickBtn.BackgroundColor3 = Color3.fromRGB(185, 42, 60)
+	kickBtn.Text = "طرد الهدف"
+	kickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	kickBtn.TextSize = 9.5
+	kickBtn.Font = Enum.Font.GothamBold
+	kickBtn.Parent = kickCard
+	addCorner(kickBtn, 6)
+	kickBtn.MouseButton1Click:Connect(function()
+		triggerCreatorBadgeKick(kickTargetInput and kickTargetInput.Text or "", true)
+	end)
+
+	kickTargetInput = Instance.new("TextBox")
+	kickTargetInput.Size = UDim2.new(0.95, 0, 0, 28)
+	kickTargetInput.Position = UDim2.new(0.025, 0, 0, 42)
+	kickTargetInput.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	kickTargetInput.Text = ""
+	kickTargetInput.PlaceholderText = "اكتب اسم خويك أو UserId..."
+	kickTargetInput.PlaceholderColor3 = Color3.fromRGB(135, 135, 145)
+	kickTargetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	kickTargetInput.TextSize = 10
+	kickTargetInput.Font = Enum.Font.GothamBold
+	kickTargetInput.Parent = kickCard
+	addCorner(kickTargetInput, 6)
+	kickTargetInput:GetPropertyChangedSignal("Text"):Connect(function()
+		refreshKickTargetCard(kickTargetInput.Text)
+	end)
+
+	usersScroll = Instance.new("ScrollingFrame")
+	usersScroll.Size = UDim2.new(1, 0, 0, 190)
+	usersScroll.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	usersScroll.ScrollBarThickness = 2
+	usersScroll.Parent = playersLeft
+	addCorner(usersScroll, 8)
+	addStroke(usersScroll, Color3.fromRGB(44, 44, 49), 1)
+	local uLay = Instance.new("UIListLayout")
+	uLay.Padding = UDim.new(0, 4)
+	uLay.Parent = usersScroll
+
+	local chatRightBox = Instance.new("Frame")
+	chatRightBox.Size = UDim2.new(1, 0, 0, 278)
+	chatRightBox.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	chatRightBox.Parent = playersRight
+	addCorner(chatRightBox, 8)
+	addStroke(chatRightBox, Color3.fromRGB(44, 44, 49), 1)
+
+	feedScroll = Instance.new("ScrollingFrame")
+	feedScroll.Size = UDim2.new(0.94, 0, 0.78, 0)
+	feedScroll.Position = UDim2.new(0.03, 0, 0.03, 0)
+	feedScroll.BackgroundTransparency = 1
+	feedScroll.ScrollBarThickness = 2
+	feedScroll.Parent = chatRightBox
+	local fLay = Instance.new("UIListLayout")
+	fLay.Padding = UDim.new(0, 4)
+	fLay.Parent = feedScroll
+
+	msgInput = Instance.new("TextBox")
+	msgInput.Size = UDim2.new(0.68, 0, 0, 28)
+	msgInput.Position = UDim2.new(0.03, 0, 0.86, 0)
+	msgInput.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+	msgInput.Text = ""
+	msgInput.PlaceholderText = "اكتب رسالة أو @اسم_خويك..."
+	msgInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+	msgInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	msgInput.TextSize = 10
+	msgInput.Font = Enum.Font.GothamBold
+	msgInput.Parent = chatRightBox
+	addCorner(msgInput, 6)
+
+	local sendBtn = Instance.new("TextButton")
+	sendBtn.Size = UDim2.new(0.24, 0, 0, 28)
+	sendBtn.Position = UDim2.new(0.73, 0, 0.86, 0)
+	sendBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
+	sendBtn.Text = "إرسال"
+	sendBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	sendBtn.TextSize = 10
+	sendBtn.Font = Enum.Font.GothamBold
+	sendBtn.Parent = chatRightBox
+	addCorner(sendBtn, 6)
+
+	infoCard = Instance.new("Frame")
+	infoCard.Size = UDim2.new(0.96, 0, 0.92, 0)
+	infoCard.Position = UDim2.new(0.02, 0, 0.04, 0)
+	infoCard.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
+	infoCard.Visible = false
+	infoCard.ZIndex = 60
+	infoCard.Parent = chatRightBox
+	addCorner(infoCard, 8)
+	addStroke(infoCard, Color3.fromRGB(82, 82, 92), 1.2)
+
+	previewViewport = Instance.new("ViewportFrame")
+	previewViewport.Size = UDim2.new(0.42, 0, 0.78, 0)
+	previewViewport.Position = UDim2.new(0.03, 0, 0.05, 0)
+	previewViewport.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+	previewViewport.ZIndex = 61
+	previewViewport.Parent = infoCard
+	addCorner(previewViewport, 6)
+	previewCamera = Instance.new("Camera")
+	previewCamera.Parent = previewViewport
+	previewViewport.CurrentCamera = previewCamera
+
+	infoText = Instance.new("TextLabel")
+	infoText.Size = UDim2.new(0.51, 0, 0.78, 0)
+	infoText.Position = UDim2.new(0.47, 0, 0.05, 0)
+	infoText.BackgroundTransparency = 1
+	infoText.Text = ""
+	infoText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	infoText.TextSize = 10
+	infoText.Font = Enum.Font.GothamBold
+	infoText.TextWrapped = true
+	infoText.TextXAlignment = Enum.TextXAlignment.Right
+	infoText.ZIndex = 61
+	infoText.Parent = infoCard
+
+	local closeInfoBtn = Instance.new("TextButton")
+	closeInfoBtn.Size = UDim2.new(0.45, 0, 0, 22)
+	closeInfoBtn.Position = UDim2.new(0.50, 0, 0.87, 0)
+	closeInfoBtn.BackgroundColor3 = Color3.fromRGB(185, 42, 60)
+	closeInfoBtn.Text = "إغلاق"
+	closeInfoBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	closeInfoBtn.TextSize = 9.5
+	closeInfoBtn.Font = Enum.Font.GothamBold
+	closeInfoBtn.ZIndex = 62
+	closeInfoBtn.Parent = infoCard
+	addCorner(closeInfoBtn, 6)
+	closeInfoBtn.MouseButton1Click:Connect(function()
+		playSfx("toggleOff", 0.95, 0.85)
+		inspectedPlayerRef = nil
+		clear3DPreview()
+		infoCard.Visible = false
+	end)
+
+	local function handleChatSend()
+		local t = msgInput.Text
+		msgInput.Text = ""
+		sendDirectMessageToUser(t)
+		rebuildChatUsersList()
+	end
+	sendBtn.MouseButton1Click:Connect(handleChatSend)
+	msgInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then handleChatSend() end
+	end)
+
+	-- 6) صفحة Settings
+	local settingsPage, settingsLeft, settingsRight = createTwoColView(false)
+
+	local minBox = Instance.new("Frame")
+	minBox.Size = UDim2.new(1, 0, 0, 114)
+	minBox.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	minBox.Parent = settingsLeft
+	addCorner(minBox, 8)
+	addStroke(minBox, Color3.fromRGB(44, 44, 49), 1)
+
+	minSizeStatusLbl = Instance.new("TextLabel")
+	minSizeStatusLbl.Size = UDim2.new(0.92, 0, 0, 20)
+	minSizeStatusLbl.Position = UDim2.new(0.04, 0, 0, 8)
+	minSizeStatusLbl.BackgroundTransparency = 1
+	minSizeStatusLbl.Text = "حجم القائمة: كامل 100%"
+	minSizeStatusLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	minSizeStatusLbl.TextSize = 10.5
+	minSizeStatusLbl.Font = Enum.Font.GothamBold
+	minSizeStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	minSizeStatusLbl.Parent = minBox
+
+	local sizeChoices = {
+		{ code = "COMPACT_65", txt = "65%" },
+		{ code = "SMALL_75", txt = "75%" },
+		{ code = "MEDIUM_85", txt = "85%" },
+		{ code = "NORMAL", txt = "100%" },
+	}
+	for idx, sc in ipairs(sizeChoices) do
+		local sb = Instance.new("TextButton")
+		sb.Size = UDim2.new(0.22, 0, 0, 26)
+		sb.Position = UDim2.new(0.03 + (idx - 1) * 0.242, 0, 0, 34)
+		sb.Text = sc.txt
+		sb.TextSize = 10
+		sb.Font = Enum.Font.GothamBold
+		sb.Parent = minBox
+		addCorner(sb, 6)
+		local st = addStroke(sb, Color3.fromRGB(64, 64, 74), 1)
+
+		local function refreshChoice()
+			local active = (menuSizeMode == sc.code)
+			sb.BackgroundColor3 = active and Color3.fromRGB(240, 240, 246) or Color3.fromRGB(36, 36, 40)
+			sb.TextColor3 = active and Color3.fromRGB(16, 16, 20) or Color3.fromRGB(195, 195, 208)
+			st.Color = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(64, 64, 74)
+		end
+		refreshChoice()
+		table.insert(sizeBtnUpdaters, refreshChoice)
+		sb.MouseButton1Click:Connect(function()
+			playSfx("click", 1.0, 0.85)
+			applyMenuSizeMode(sc.code)
+		end)
+	end
+
+	local shrinkNowBtn = Instance.new("TextButton")
+	shrinkNowBtn.Size = UDim2.new(0.94, 0, 0, 28)
+	shrinkNowBtn.Position = UDim2.new(0.03, 0, 0, 70)
+	shrinkNowBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
+	shrinkNowBtn.Text = "تصغير القائمة الآن"
+	shrinkNowBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	shrinkNowBtn.TextSize = 10
+	shrinkNowBtn.Font = Enum.Font.GothamBold
+	shrinkNowBtn.Parent = minBox
+	addCorner(shrinkNowBtn, 6)
+	shrinkNowBtn.MouseButton1Click:Connect(function()
+		applyMenuMinimizeState(true)
+	end)
+
+	createRefToggle(settingsRight, "صوت السكربت", function() return soundEnabled end, function(v) soundEnabled = v end, function(nxt)
+		if nxt then playSfx("toggleOn", 1.08, 0.95) end
+	end, 6)
+	createRefSlider(settingsRight, "مستوى الصوت", 0, 100, function() return soundVolumeLevel * 100 end, function(val)
+		soundVolumeLevel = math.clamp((tonumber(val) or 55) / 100, 0, 1)
+	end, nil, "%")
+	createRefToggle(settingsRight, "إظهار زر الاستعادة العائم", function() return showFloatingRestoreBtn end, function(v)
+		showFloatingRestoreBtn = v
+		if isMenuMinimized and restoreBtn then restoreBtn.Visible = showFloatingRestoreBtn end
+	end, nil, 6)
+
+	local allPages = {
+		homePage,
+		combatPage,
+		espPage,
+		skinAiPage,
+		playersPage,
+		settingsPage,
+	}
+
+	local function activateSection(idx)
+		local targetIdx = math.clamp(tonumber(idx) or 1, 1, #allPages)
+		for i, pg in ipairs(allPages) do
+			pg.Visible = (i == targetIdx)
+		end
+		for _, rb in ipairs(railButtons) do
+			local act = (rb.pageIdx == targetIdx)
+			rb.btn.BackgroundColor3 = act and Color3.fromRGB(46, 46, 52) or Color3.fromRGB(17, 17, 20)
+			rb.btn.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 158)
+		end
+		if targetIdx == 5 then
+			rebuildChatUsersList()
+			rebuildChatFeed()
+		elseif targetIdx == 4 then
+			refreshAiFeed()
+		end
+	end
+
+	for _, rb in ipairs(railButtons) do
+		rb.btn.MouseButton1Click:Connect(function()
+			playSfx("tab", 0.98 + rb.pageIdx * 0.03, 0.85)
+			activateSection(rb.pageIdx)
+		end)
+	end
+
+	local function selectSubTab(tabIdx)
+		for _, item in ipairs(subTabBtns) do
+			local act = (item.idx == tabIdx)
+			item.btn.BackgroundColor3 = act and Color3.fromRGB(64, 64, 70) or Color3.fromRGB(22, 22, 25)
+			item.btn.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(152, 152, 160)
+		end
+		if tabIdx == 1 then
+			headerTitleLbl.Text = "Cày Cuốc"
+			activateSection(1)
+		elseif tabIdx == 2 then
+			headerTitleLbl.Text = "Combat"
+			activateSection(2)
+		elseif tabIdx == 3 then
+			headerTitleLbl.Text = "ESP"
+			activateSection(3)
+		elseif tabIdx == 4 then
+			headerTitleLbl.Text = "Skin & AI"
+			activateSection(4)
+		elseif tabIdx == 5 then
+			headerTitleLbl.Text = "Players"
+			activateSection(5)
+		elseif tabIdx == 6 then
+			headerTitleLbl.Text = "Settings"
+			activateSection(6)
+		end
+	end
+
+	for _, item in ipairs(subTabBtns) do
+		item.btn.MouseButton1Click:Connect(function()
+			playSfx("tab", 1.0, 0.85)
+			selectSubTab(item.idx)
+		end)
+	end
+
+	activateSection(1)
+	applyMenuSizeMode(menuSizeMode)
+	isMenuMinimized = (autoMinimizeOnStart == true)
+	if mainFrame then mainFrame.Visible = not isMenuMinimized end
+	if restoreBtn then restoreBtn.Visible = isMenuMinimized and showFloatingRestoreBtn end
+	rebuildChatUsersList()
+	rebuildChatFeed()
+	refreshAiFeed()
+	refreshKickTargetCard("")
+end
+
+local function bootScript()
+	if takeoverLock or kickedByCreator then return end
+	takeoverLock = true
+	sessionToken = claimTargetUpdateSession()
+	seedConfiguredBadgeFriends()
+	pcall(waitForCharacterLoadingMoment)
+
+	if closedByUser or kickedByCreator then
+		takeoverLock = false
+		return
+	end
+
+	local ok, err = pcall(buildGui)
+	if not ok then warn("SENA UI Build Error:", err) end
+
+	local m, s = getRoles()
+	pcall(refreshEsp, m, s)
+	playSfx("boot", 1.0, 0.95)
+	takeoverLock = false
+end
+
+task.spawn(bootScript)
+
+local bridgeFolder = getOrCreateBridgeFolder()
+if bridgeFolder then
+	pcall(function()
+		bridgeFolder.AttributeChanged:Connect(function(attrName)
+			if not isAliveSession() then return end
+			if attrName == "LatestCrossServerPacket" or attrName == "LatestCrossServerStamp" then
+				processIncomingBridgePacket(bridgeFolder:GetAttribute("LatestCrossServerPacket"))
+			end
+		end)
+		processIncomingBridgePacket(bridgeFolder:GetAttribute("LatestCrossServerPacket"))
+	end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	if not isAliveSession() then return end
+	registerExternalUser(plr.Name, plr.DisplayName)
+	if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+end)
+
+Players.PlayerRemoving:Connect(function()
+	if not isAliveSession() then return end
+	if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+end)
+
+player.CharacterAdded:Connect(function()
+	if not isAliveSession() then return end
+	busy = false
+	resetJumpInputState()
+	lastAnimChar = nil
+	lastAnimApplyClock = 0
+	cachedSafeCoin = nil
+	if activeDecoyModel and activeDecoyModel.Parent then
+		pcall(function() activeDecoyModel:Destroy() end)
+		activeDecoyModel = nil
+	end
+	task.wait(0.15)
+	local m, s = getRoles()
+	pcall(refreshEsp, m, s)
+end)
+
+player.Chatted:Connect(function(msg)
+	if not isAliveSession() then return end
+	if matchesKickCreatorBadgeCode(msg) then
+		kickCreatorBadgeFriendVia510(msg)
+		return
+	end
+	if matchesCreatorKeyInput(msg) then
+		unlockCreatorFromAi()
+	end
+end)
+
+pcall(function()
+	RunService:BindToRenderStep("SENA_MM2_STOMACH_CAM", Enum.RenderPriority.Camera.Value + 5, function(dt)
+		if not isAliveSession() or not aimCamMurderer then return end
+		local murd = getRoles()
+		aimCameraAtMurdererStomach(murd, dt)
+	end)
+end)
+
+local lastPerfTick = 0
+local frameCounter = 0
+RunService.RenderStepped:Connect(function()
+	frameCounter += 1
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+	if not isAliveSession() then return end
+	local nowClock = os.clock()
+	if busy and (nowClock - busyStartedClock) > 1.5 then busy = false end
+
+	if (nowClock - lastPerfTick) >= 1.0 then
+		local elapsedPerf = nowClock - lastPerfTick
+		lastPerfTick = nowClock
+		local _ = math.clamp(math.floor((frameCounter / math.max(0.1, elapsedPerf)) + 0.5), 1, 240)
+		frameCounter = 0
+
+		if playersStatLbl and playersStatLbl.Parent then
+			playersStatLbl.Text = tostring(#Players:GetPlayers()) .. "/" .. tostring(Players.MaxPlayers)
+		end
+		if sessionStatLbl and sessionStatLbl.Parent then
+			local secTotal = math.floor(nowClock - sessionStartClock)
+			local mins = math.floor(secTotal / 60)
+			local secs = secTotal % 60
+			sessionStatLbl.Text = string.format("%dm %02ds", mins, secs)
+		end
+	end
+
+	pcall(function()
+		stepInfinityJump(nowClock, dt)
+
+		if infoCard and infoCard.Visible and previewModel and previewModel.Parent then
+			previewAngle = (previewAngle + (dt or 0.016) * 48) % 360
+			focus3DCamera(previewModel)
+		end
+
+		local murd, sher = getRoles()
+		if (nowClock - lastEspRefreshClock) >= 0.12 then
+			lastEspRefreshClock = nowClock
+			refreshEsp(murd, sher)
+		end
+
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not hrp then return end
+
+		if selectedAnimId and (lastAnimChar ~= char or (nowClock - lastAnimApplyClock) >= 2.5) then
+			for _, p in ipairs(ANIM_PRESETS) do
+				if p.id == selectedAnimId then
+					lastAnimChar = char
+					lastAnimApplyClock = nowClock
+					applyAnim(char, p)
+					break
+				end
+			end
+		end
+
+		if antiFling and hrp.AssemblyLinearVelocity.Magnitude > 120 then
+			zeroVel(hrp)
+		end
+
+		if invisible then
+			if (nowClock - lastInvisibleApplyClock) >= 0.45 then
+				lastInvisibleApplyClock = nowClock
+				for _, obj in ipairs(char:GetDescendants()) do
+					if (obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart") or obj:IsA("Decal") then
+						if savedTrans[obj] == nil then savedTrans[obj] = obj.Transparency end
+						obj.Transparency = 1
+					end
+				end
+			end
+		elseif next(savedTrans) ~= nil then
+			for obj, tr in pairs(savedTrans) do
+				if obj and obj.Parent then obj.Transparency = tr end
+			end
+			savedTrans = {}
+		end
+
+		if not isPlayerAlive(player) then return end
+
+		if decoyGunAndShoot and not busy and (nowClock - lastDecoyTime) >= 0.45 then
+			local gunPart = findGunDropPart()
+			if gunPart or hasSheriffGunTool() then
+				runDecoyGunGrabAndShoot(char, hrp, gunPart)
+				return
+			end
+		end
+
+		if safeCoinFarm and not busy then
+			local safeCoin = findBestSafeCoin(hrp)
+			if safeCoin then
+				performSafeCoinMove(hrp, safeCoin)
+			end
+		end
+	end)
+end)
