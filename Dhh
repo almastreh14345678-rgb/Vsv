@@ -1,4 +1,4 @@
--- SENA Hub | Redesigned UI Matching Reference Layout + GRAPHITE 2.3 Role Detection & ESP + Improved Invisible
+-- SENA Hub | واجهة عربية كاملة + كشف الأدوار ESP + الاختفاء المحسّن
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -21,7 +21,7 @@ pcall(function()
 	end)
 end)
 
-local TARGET_UPDATE_ID = "SENA_HUB_GRAPHITE_ESP_V23_NO_INFJUMP"
+local TARGET_UPDATE_ID = "SENA_HUB_ARABIC_UI_V24"
 local CREATOR_BADGE_FRIENDS = {}
 
 local function getUiParent()
@@ -144,9 +144,9 @@ local savedTrans = {}
 local savedCollide = {}
 local highlights = {}
 
-local priorityMode = "Luôn luôn"
-local targetSortMode = "Giá trị cao nhất"
-local rarityFilterMode = "Thánh Thần"
+local priorityMode = "دائماً"
+local targetSortMode = "الأعلى قيمة"
+local rarityFilterMode = "أسطوري"
 local minValueCap = 0
 local maxValueCap = 1000
 
@@ -177,7 +177,7 @@ local knownExternalUsers = {}
 local blockedScriptUsers = {}
 local seenPacketIds = {}
 local aiHistory = {
-	"AI: أهلاً بك يا ماهر! اسألني أي سؤال أو عملية حسابية مثل 1+1 وسأجيبك فوراً."
+	"المساعد الذكي: أهلاً بك يا ماهر! اسألني أي سؤال أو عملية حسابية مثل 1+1 وسأجيبك فوراً."
 }
 local inspectedPlayerRef = nil
 local previewModel = nil
@@ -886,7 +886,7 @@ local function askAiQuestion(questionText)
 	refreshAiFeed()
 end
 
--- نظام كشف القاتل والشريف والأبرياء المأخوذ من سكربت GRAPHITE / 2.3
+-- نظام كشف القاتل والشريف والأبرياء
 local function findToolWord(plr, word)
 	if not plr then return nil end
 	word = string.lower(word)
@@ -2062,12 +2062,12 @@ local function buildGui()
 	railDivider.Parent = leftIconRail
 
 	local railIcons = {
-		{ icon = "⌂", title = "Home", pageIdx = 1 },
-		{ icon = "○", title = "Combat", pageIdx = 2 },
-		{ icon = "⚲", title = "ESP", pageIdx = 3 },
-		{ icon = "✦", title = "Skin & AI", pageIdx = 4 },
-		{ icon = "☺", title = "Players", pageIdx = 5 },
-		{ icon = "⚙", title = "Settings", pageIdx = 6 },
+		{ icon = "⌂", title = "الرئيسية", pageIdx = 1 },
+		{ icon = "○", title = "القتال", pageIdx = 2 },
+		{ icon = "⚲", title = "الكشف", pageIdx = 3 },
+		{ icon = "✦", title = "المظاهر والذكاء", pageIdx = 4 },
+		{ icon = "☺", title = "اللاعبون", pageIdx = 5 },
+		{ icon = "⚙", title = "الإعدادات", pageIdx = 6 },
 	}
 
 	local railButtons = {}
@@ -2118,7 +2118,7 @@ local function buildGui()
 	headerTitleLbl.Size = UDim2.new(0, 148, 1, 0)
 	headerTitleLbl.Position = UDim2.new(0, 0, 0, 0)
 	headerTitleLbl.BackgroundTransparency = 1
-	headerTitleLbl.Text = "Cày Cuốc"
+	headerTitleLbl.Text = "الرئيسية"
 	headerTitleLbl.TextColor3 = Color3.fromRGB(246, 246, 250)
 	headerTitleLbl.TextSize = 18
 	headerTitleLbl.Font = Enum.Font.GothamBlack
@@ -2140,12 +2140,12 @@ local function buildGui()
 	subTabsLayout.Parent = subTabsScroll
 
 	local subTabNames = {
-		"Chuồng Ấp",
-		"Máy Tập",
-		"Đột Biến",
-		"Bán",
-		"Dung Hợp",
-		"Ưu Tiên",
+		"الرئيسية",
+		"القتال",
+		"الكشف",
+		"المظاهر",
+		"اللاعبون",
+		"الإعدادات",
 	}
 
 	local subTabBtns = {}
@@ -2265,7 +2265,7 @@ local function buildGui()
 	statusBannerLbl.Size = UDim2.new(1, -16, 1, 0)
 	statusBannerLbl.Position = UDim2.new(0, 10, 0, 0)
 	statusBannerLbl.BackgroundTransparency = 1
-	statusBannerLbl.Text = "chuồng 25/30 - 0 trứng(s) Sẵn sàng tới Đặt trứng vào chuồng"
+	statusBannerLbl.Text = "حالة السكربت: جاهز للتشغيل • من صنع ماهر"
 	statusBannerLbl.TextColor3 = Color3.fromRGB(168, 168, 176)
 	statusBannerLbl.TextSize = 10
 	statusBannerLbl.Font = Enum.Font.GothamBold
@@ -2273,15 +2273,15 @@ local function buildGui()
 	statusBannerLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	statusBannerLbl.Parent = statusBanner
 
-	createRefToggle(homeLeft, "Tự động đặt trứng", function() return safeCoinFarm end, function(v) safeCoinFarm = v end, nil, 1)
-	createRefToggle(homeLeft, "Đặt trứng vào chuồng và hatch thiếu trong Chỉ mục trứng", function() return decoyGunAndShoot end, function(v) decoyGunAndShoot = v end, nil, 1)
-	createRefToggle(homeLeft, "Đặt trứng vào chuồng và hatch limited tundra Boss index trứng", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, nil, 1)
-	createRefDropdown(homeLeft, "Đặt khi", { "Luôn luôn", "Khi đầy", "Khi ريبيرث" }, function() return priorityMode end, function(v) priorityMode = v end)
-	createRefDropdown(homeLeft, "Ưu tiên đặt", { "Giá trị cao nhất", "النادر أولاً", "الأقرب" }, function() return targetSortMode end, function(v) targetSortMode = v end)
-	createRefDropdown(homeLeft, "Độ hiếm", { "Thánh Thần", "أسطوري", "نادر" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
+	createRefToggle(homeLeft, "تجميع العملات الآمن", function() return safeCoinFarm end, function(v) safeCoinFarm = v end, nil, 1)
+	createRefToggle(homeLeft, "شخصية وهمية لجلب السلاح وإطلاق النار", function() return decoyGunAndShoot end, function(v) decoyGunAndShoot = v end, nil, 1)
+	createRefToggle(homeLeft, "اتجاه الكاميرا نحو القاتل", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, nil, 1)
+	createRefDropdown(homeLeft, "وضع التشغيل", { "دائماً", "عند الحاجة", "يدوي" }, function() return priorityMode end, function(v) priorityMode = v end)
+	createRefDropdown(homeLeft, "أولوية الهدف", { "الأعلى قيمة", "الأقرب", "القاتل أولاً" }, function() return targetSortMode end, function(v) targetSortMode = v end)
+	createRefDropdown(homeLeft, "مستوى التصفية", { "أسطوري", "نادر", "الكل" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
 
-	createRefToggle(homeRight, "Tự động ấp trứng", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 1)
-	createRefToggle(homeRight, "Trang bị pet mạnh nhất", function() return antiFling end, function(v) antiFling = v end, nil, 1)
+	createRefToggle(homeRight, "تفعيل مبدل المظاهر", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 1)
+	createRefToggle(homeRight, "حماية من الفليق", function() return antiFling end, function(v) antiFling = v end, nil, 1)
 
 	local countersRow = Instance.new("Frame")
 	countersRow.Size = UDim2.new(1, 0, 0, 52)
@@ -2300,7 +2300,7 @@ local function buildGui()
 	fpsValueLbl.Size = UDim2.new(1, -12, 0, 18)
 	fpsValueLbl.Position = UDim2.new(0, 10, 0, 7)
 	fpsValueLbl.BackgroundTransparency = 1
-	fpsValueLbl.Text = "SẴN SÀNG ẤP"
+	fpsValueLbl.Text = "اللاعبون"
 	fpsValueLbl.TextColor3 = Color3.fromRGB(228, 228, 234)
 	fpsValueLbl.TextSize = 10.5
 	fpsValueLbl.Font = Enum.Font.GothamBlack
@@ -2330,7 +2330,7 @@ local function buildGui()
 	pingValueLbl.Size = UDim2.new(1, -12, 0, 18)
 	pingValueLbl.Position = UDim2.new(0, 10, 0, 7)
 	pingValueLbl.BackgroundTransparency = 1
-	pingValueLbl.Text = "ĐÃ ẤP"
+	pingValueLbl.Text = "مدة الجلسة"
 	pingValueLbl.TextColor3 = Color3.fromRGB(228, 228, 234)
 	pingValueLbl.TextSize = 10.5
 	pingValueLbl.Font = Enum.Font.GothamBlack
@@ -2341,20 +2341,20 @@ local function buildGui()
 	sessionStatLbl.Size = UDim2.new(1, -12, 0, 16)
 	sessionStatLbl.Position = UDim2.new(0, 10, 0, 26)
 	sessionStatLbl.BackgroundTransparency = 1
-	sessionStatLbl.Text = "0"
+	sessionStatLbl.Text = "0m 00s"
 	sessionStatLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
 	sessionStatLbl.TextSize = 11.5
 	sessionStatLbl.Font = Enum.Font.GothamBold
 	sessionStatLbl.TextXAlignment = Enum.TextXAlignment.Left
 	sessionStatLbl.Parent = rightStatBox
 
-	createRefDropdown(homeRight, "Độ hiếm", { "Thánh Thần", "أسطوري", "نادر" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
-	createRefDropdown(homeRight, "Chỉ những trứng này", { "Không có", "الكل", "نادر" }, function() return targetSortMode end, function(v) targetSortMode = v end)
-	createRefDropdown(homeRight, "Đột biến", { "Không có", "ذهبي", "ألماسي" }, function() return priorityMode end, function(v) priorityMode = v end)
-	createRefSlider(homeRight, "Giá trị tối thiểu /s", 0, 1000, function() return minValueCap end, function(v) minValueCap = v end, "Tắt", "/s")
-	createRefSlider(homeRight, "Giá trị tối đa /s", 100, 1000, function() return maxValueCap end, function(v) maxValueCap = v end, nil, "B/s")
+	createRefDropdown(homeRight, "مستوى التصفية", { "أسطوري", "نادر", "الكل" }, function() return rarityFilterMode end, function(v) rarityFilterMode = v end, "+9")
+	createRefDropdown(homeRight, "تحديد الأهداف", { "الكل", "الأقرب", "القاتل فقط" }, function() return targetSortMode end, function(v) targetSortMode = v end)
+	createRefDropdown(homeRight, "نمط التنفيذ", { "دائماً", "تلقائي", "يدوي" }, function() return priorityMode end, function(v) priorityMode = v end)
+	createRefSlider(homeRight, "الحد الأدنى", 0, 1000, function() return minValueCap end, function(v) minValueCap = v end, "إيقاف", "m")
+	createRefSlider(homeRight, "الحد الأقصى", 100, 1000, function() return maxValueCap end, function(v) maxValueCap = v end, nil, "m")
 
-	-- 2) صفحة Combat
+	-- 2) صفحة القتال
 	local combatPage, combatLeft, combatRight = createTwoColView(false)
 	createRefToggle(combatLeft, "اتجاه الكاميرا نحو القاتل", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, function(nxt)
 		local m = getRoles()
@@ -2366,7 +2366,7 @@ local function buildGui()
 	createRefToggle(combatLeft, "شخصية وهمية لجلب السلاح وإطلاق النار", function() return decoyGunAndShoot end, function(v) decoyGunAndShoot = v end, nil, 2)
 	createRefToggle(combatLeft, "تجميع العملات الآمن", function() return safeCoinFarm end, function(v) safeCoinFarm = v end, nil, 2)
 	createRefSlider(combatRight, "نطاق العملات", 20, 250, function() return coinRadiusVal end, function(val) coinRadiusVal = val end, nil, "m")
-	createRefToggle(combatRight, "مؤشر التصويب (Crosshair)", function() return crosshairEnabled end, function(v)
+	createRefToggle(combatRight, "مؤشر التصويب", function() return crosshairEnabled end, function(v)
 		crosshairEnabled = v
 		if crosshairDot then crosshairDot.Visible = v end
 	end, nil, 2)
@@ -2375,13 +2375,13 @@ local function buildGui()
 		if quickButtonsBar then quickButtonsBar.Visible = v end
 	end, nil, 2)
 
-	-- 3) صفحة ESP
+	-- 3) صفحة الكشف
 	local espPage, espLeft, espRight = createTwoColView(false)
-	createRefToggle(espLeft, "كشف القاتل والشرف (ESP)", function() return espRoles end, function(v) espRoles = v end, function()
+	createRefToggle(espLeft, "كشف القاتل والشريف", function() return espRoles end, function(v) espRoles = v end, function()
 		local m, s = getRoles()
 		refreshEsp(m, s)
 	end, 3)
-	createRefToggle(espRight, "كشف الأبرياء (ESP)", function() return espInnocents end, function(v) espInnocents = v end, function()
+	createRefToggle(espRight, "كشف الأبرياء", function() return espInnocents end, function(v) espInnocents = v end, function()
 		local m, s = getRoles()
 		refreshEsp(m, s)
 	end, 3)
@@ -2393,9 +2393,9 @@ local function buildGui()
 		notify("القاتل: " .. murdName .. " | الشريف: " .. sherName, Color3.fromRGB(248, 248, 252), 2.4, "notify")
 	end)
 
-	-- 4) صفحة Skin & AI
+	-- 4) صفحة المظاهر والذكاء
 	local skinAiPage, skinAiLeft, skinAiRight = createTwoColView(false)
-	createRefToggle(skinAiLeft, "تفعيل مبدل المظاهر (Skin Changer)", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 4)
+	createRefToggle(skinAiLeft, "تفعيل مبدل المظاهر", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 4)
 	createRefToggle(skinAiLeft, "حماية من الفليق", function() return antiFling end, function(v) antiFling = v end, nil, 4)
 	createRefToggle(skinAiLeft, "الاختفاء (محلي)", function() return invisible end, function(v) invisible = v end, function(nxt)
 		if player.Character then
@@ -2477,7 +2477,7 @@ local function buildGui()
 	aiInput.Position = UDim2.new(0.025, 0, 0.85, 0)
 	aiInput.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
 	aiInput.Text = ""
-	aiInput.PlaceholderText = "اسأل AI أو اكتب 1+1..."
+	aiInput.PlaceholderText = "اسأل المساعد أو اكتب 1+1..."
 	aiInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
 	aiInput.TextColor3 = Color3.fromRGB(255, 255, 255)
 	aiInput.TextSize = 10
@@ -2489,7 +2489,7 @@ local function buildGui()
 	aiBtn.Size = UDim2.new(0.24, 0, 0, 28)
 	aiBtn.Position = UDim2.new(0.735, 0, 0.85, 0)
 	aiBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
-	aiBtn.Text = "اسأل AI"
+	aiBtn.Text = "إرسال"
 	aiBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
 	aiBtn.TextSize = 10
 	aiBtn.Font = Enum.Font.GothamBold
@@ -2506,7 +2506,7 @@ local function buildGui()
 		if enterPressed then handleAiSend() end
 	end)
 
-	-- 5) صفحة Players
+	-- 5) صفحة اللاعبون
 	local playersPage, playersLeft, playersRight = createTwoColView(false)
 
 	local kickCard = Instance.new("Frame")
@@ -2681,7 +2681,7 @@ local function buildGui()
 		if enterPressed then handleChatSend() end
 	end)
 
-	-- 6) صفحة Settings
+	-- 6) صفحة الإعدادات
 	local settingsPage, settingsLeft, settingsRight = createTwoColView(false)
 
 	local minBox = Instance.new("Frame")
@@ -2799,22 +2799,22 @@ local function buildGui()
 			item.btn.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(152, 152, 160)
 		end
 		if tabIdx == 1 then
-			headerTitleLbl.Text = "Cày Cuốc"
+			headerTitleLbl.Text = "الرئيسية"
 			activateSection(1)
 		elseif tabIdx == 2 then
-			headerTitleLbl.Text = "Combat"
+			headerTitleLbl.Text = "القتال"
 			activateSection(2)
 		elseif tabIdx == 3 then
-			headerTitleLbl.Text = "ESP"
+			headerTitleLbl.Text = "الكشف"
 			activateSection(3)
 		elseif tabIdx == 4 then
-			headerTitleLbl.Text = "Skin & AI"
+			headerTitleLbl.Text = "المظاهر والذكاء"
 			activateSection(4)
 		elseif tabIdx == 5 then
-			headerTitleLbl.Text = "Players"
+			headerTitleLbl.Text = "اللاعبون"
 			activateSection(5)
 		elseif tabIdx == 6 then
-			headerTitleLbl.Text = "Settings"
+			headerTitleLbl.Text = "الإعدادات"
 			activateSection(6)
 		end
 	end
