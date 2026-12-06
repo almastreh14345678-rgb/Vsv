@@ -1,4 +1,4 @@
--- SENA Hub | Redesigned UI Matching Reference Layout + GRAPHITE 2.3 Role Detection & ESP + Infinity Jump
+-- SENA Hub | Redesigned UI Matching Reference Layout + GRAPHITE 2.3 Role Detection & ESP + Improved Invisible
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -21,7 +21,7 @@ pcall(function()
 	end)
 end)
 
-local TARGET_UPDATE_ID = "SENA_HUB_GRAPHITE_ESP_V21_INFJUMP"
+local TARGET_UPDATE_ID = "SENA_HUB_GRAPHITE_ESP_V23_NO_INFJUMP"
 local CREATOR_BADGE_FRIENDS = {}
 
 local function getUiParent()
@@ -138,18 +138,11 @@ local invisible = false
 local crosshairEnabled = false
 local skinChangerEnabled = false
 local floatingQuickButtons = false
-local infinityJumpEnabled = false
 local secretUnlocked = false
 local selectedAnimId = nil
 local savedTrans = {}
+local savedCollide = {}
 local highlights = {}
-
--- متغيرات التحكم في إنفينيتي جامب (ضغطتين متتالي + ضغطة مطولة للطيران + نزول طبيعي عند رفع اليد)
-local jumpHeld = false
-local jumpHoldStartClock = 0
-local lastJumpPressClock = 0
-local doubleTapChainActive = false
-local lastMultiJumpClock = 0
 
 local priorityMode = "Luôn luôn"
 local targetSortMode = "Giá trị cao nhất"
@@ -972,105 +965,56 @@ local function refreshEsp(murd, sher)
 	end
 end
 
--- نظام إنفينيتي جامب: ضغطتين متتاليتين = قفز متتالي | ضغطة مطولة = طيران | رفع اليد = نزول طبيعي
-local function resetJumpInputState()
-	jumpHeld = false
-	doubleTapChainActive = false
-end
-
-local function onJumpInputBegan()
-	if not isAliveSession() or not infinityJumpEnabled then return end
-	local now = os.clock()
-	local sinceLastPress = now - lastJumpPressClock
-	lastJumpPressClock = now
-	jumpHoldStartClock = now
-	jumpHeld = true
-
-	if sinceLastPress <= 0.36 then
-		doubleTapChainActive = true
-		lastMultiJumpClock = 0
-	end
-
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.Health > 0 and isPlayerAlive(player) then
-		pcall(function()
-			hum.Jump = true
-			if hum:GetState() ~= Enum.HumanoidStateType.Jumping and hum:GetState() ~= Enum.HumanoidStateType.Freefall then
-				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+-- نظام الاختفاء المحسّن: إخفاء شامل للأجزاء والملابس والإكسسوارات والـ Decals مع استرجاع كامل عند الإيقاف
+local function setCharacterInvisibleState(char, enabled)
+	if not char or not char.Parent then return end
+	if enabled then
+		for _, obj in ipairs(char:GetDescendants()) do
+			if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" then
+				if savedTrans[obj] == nil then
+					savedTrans[obj] = obj.Transparency
+				end
+				if savedCollide[obj] == nil then
+					savedCollide[obj] = obj.CanCollide
+				end
+				obj.Transparency = 1
+				obj.CanCollide = false
+			elseif obj:IsA("Decal") or obj:IsA("Texture") then
+				if savedTrans[obj] == nil then
+					savedTrans[obj] = obj.Transparency
+				end
+				obj.Transparency = 1
+			elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") then
+				if savedTrans[obj] == nil then
+					savedTrans[obj] = obj.Enabled
+				end
+				obj.Enabled = false
 			end
-		end)
+		end
+	else
+		for obj, tr in pairs(savedTrans) do
+			if obj and obj.Parent then
+				pcall(function()
+					if typeof(tr) == "boolean" then
+						obj.Enabled = tr
+					else
+						obj.Transparency = tr
+					end
+				end)
+			end
+		end
+		savedTrans = {}
+
+		for obj, col in pairs(savedCollide) do
+			if obj and obj.Parent and obj:IsA("BasePart") then
+				pcall(function()
+					obj.CanCollide = col
+				end)
+			end
+		end
+		savedCollide = {}
 	end
 end
-
-local function onJumpInputEnded()
-	jumpHeld = false
-end
-
-local function stepInfinityJump(nowClock, dt)
-	if not infinityJumpEnabled or not isAliveSession() then
-		jumpHeld = false
-		doubleTapChainActive = false
-		return
-	end
-	if not isPlayerAlive(player) then
-		jumpHeld = false
-		doubleTapChainActive = false
-		return
-	end
-
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not char or not hrp or not hum or hum.Health <= 0 then return end
-
-	if not jumpHeld then
-		doubleTapChainActive = false
-		return
-	end
-
-	local holdDuration = nowClock - jumpHoldStartClock
-	-- ضغطة مطولة (أكثر من 0.22 ثانية) = طيران مستمر للأعلى طالما اليد ضاغطة
-	if holdDuration >= 0.22 then
-		pcall(function()
-			hum.Sit = false
-			hum.Jump = true
-			local curVel = hrp.AssemblyLinearVelocity
-			local climbSpeed = 34
-			hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, math.max(curVel.Y, climbSpeed), curVel.Z)
-		end)
-		return
-	end
-
-	-- ضغطتين متتاليتين = قفز متتالي سريع
-	if doubleTapChainActive and (nowClock - lastMultiJumpClock) >= 0.14 then
-		lastMultiJumpClock = nowClock
-		pcall(function()
-			hum.Sit = false
-			hum:ChangeState(Enum.HumanoidStateType.Jumping)
-			hum.Jump = true
-			local curVel = hrp.AssemblyLinearVelocity
-			hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, math.max(curVel.Y, 44), curVel.Z)
-		end)
-	end
-end
-
-UserInputService.JumpRequest:Connect(function()
-	onJumpInputBegan()
-end)
-
-UserInputService.InputBegan:Connect(function(inp, gameProcessed)
-	if gameProcessed or not isAliveSession() then return end
-	if inp.KeyCode == Enum.KeyCode.Space then
-		onJumpInputBegan()
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(inp)
-	if inp.KeyCode == Enum.KeyCode.Space then
-		onJumpInputEnded()
-	end
-end)
 
 local function getMurdererStomachPosition(murdPlr)
 	if not murdPlr or not murdPlr.Character then return nil end
@@ -2412,13 +2356,6 @@ local function buildGui()
 
 	-- 2) صفحة Combat
 	local combatPage, combatLeft, combatRight = createTwoColView(false)
-	createRefToggle(combatLeft, "إنفينيتي جامب (ضغطتين/مطول)", function() return infinityJumpEnabled end, function(v) infinityJumpEnabled = v end, function(nxt)
-		if not nxt then
-			resetJumpInputState()
-		else
-			notify("ضغطتين = قفز متتالي | ضغطة مطولة = طيران", Color3.fromRGB(248, 248, 252), 2.2, "notify")
-		end
-	end, 2)
 	createRefToggle(combatLeft, "اتجاه الكاميرا نحو القاتل", function() return aimCamMurderer end, function(v) aimCamMurderer = v end, function(nxt)
 		local m = getRoles()
 		if nxt and m and m ~= player then
@@ -2461,12 +2398,12 @@ local function buildGui()
 	createRefToggle(skinAiLeft, "تفعيل مبدل المظاهر (Skin Changer)", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 4)
 	createRefToggle(skinAiLeft, "حماية من الفليق", function() return antiFling end, function(v) antiFling = v end, nil, 4)
 	createRefToggle(skinAiLeft, "الاختفاء (محلي)", function() return invisible end, function(v) invisible = v end, function(nxt)
-		if not nxt and next(savedTrans) ~= nil then
-			for obj, tr in pairs(savedTrans) do
-				if obj and obj.Parent then obj.Transparency = tr end
-			end
-			savedTrans = {}
+		if player.Character then
+			setCharacterInvisibleState(player.Character, nxt)
+		elseif not nxt then
+			setCharacterInvisibleState(nil, false)
 		end
+		notify("الاختفاء: " .. (nxt and "مفعل" or "متوقف"), Color3.fromRGB(248, 248, 252), 1.8, "notify")
 	end, 4)
 
 	local animCard = Instance.new("Frame")
@@ -2947,10 +2884,11 @@ Players.PlayerRemoving:Connect(function()
 	if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
 end)
 
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(newChar)
 	if not isAliveSession() then return end
 	busy = false
-	resetJumpInputState()
+	savedTrans = {}
+	savedCollide = {}
 	lastAnimChar = nil
 	lastAnimApplyClock = 0
 	cachedSafeCoin = nil
@@ -2959,6 +2897,9 @@ player.CharacterAdded:Connect(function()
 		activeDecoyModel = nil
 	end
 	task.wait(0.15)
+	if invisible and newChar then
+		setCharacterInvisibleState(newChar, true)
+	end
 	local m, s = getRoles()
 	pcall(refreshEsp, m, s)
 end)
@@ -3011,8 +2952,6 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 
 	pcall(function()
-		stepInfinityJump(nowClock, dt)
-
 		if infoCard and infoCard.Visible and previewModel and previewModel.Parent then
 			previewAngle = (previewAngle + (dt or 0.016) * 48) % 360
 			focus3DCamera(previewModel)
@@ -3044,20 +2983,12 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 
 		if invisible then
-			if (nowClock - lastInvisibleApplyClock) >= 0.45 then
+			if (nowClock - lastInvisibleApplyClock) >= 0.35 then
 				lastInvisibleApplyClock = nowClock
-				for _, obj in ipairs(char:GetDescendants()) do
-					if (obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart") or obj:IsA("Decal") then
-						if savedTrans[obj] == nil then savedTrans[obj] = obj.Transparency end
-						obj.Transparency = 1
-					end
-				end
+				setCharacterInvisibleState(char, true)
 			end
-		elseif next(savedTrans) ~= nil then
-			for obj, tr in pairs(savedTrans) do
-				if obj and obj.Parent then obj.Transparency = tr end
-			end
-			savedTrans = {}
+		elseif next(savedTrans) ~= nil or next(savedCollide) ~= nil then
+			setCharacterInvisibleState(char, false)
 		end
 
 		if not isPlayerAlive(player) then return end
