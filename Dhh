@@ -1,0 +1,3361 @@
+-- SENA | Murder Mystery 2 Only (Noclip + Touch Fling + Touch Speed 1..300 + صنع ماهر)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local MM2_PLACE_ID = 142823291
+
+local function enforceMm2Only()
+	local currentPlaceId = tonumber(game.PlaceId) or 0
+	if currentPlaceId ~= MM2_PLACE_ID then
+		task.spawn(function()
+			for _ = 1, 5 do
+				pcall(function()
+					player:Kick("هذا الماب ليس مدعوم❌")
+				end)
+				task.wait(0.15)
+			end
+		end)
+		return false
+	end
+	return true
+end
+
+if not enforceMm2Only() then
+	return
+end
+
+local camera = Workspace.CurrentCamera
+
+pcall(function()
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		if Workspace.CurrentCamera then
+			camera = Workspace.CurrentCamera
+		end
+	end)
+end)
+
+local TARGET_UPDATE_ID = "SENA_MM2_NOCLIP_TOUCHFLING_SPEED300_V17"
+
+local CREATOR_BADGE_FRIENDS = {
+	-- مثال: { username = "FriendUsername", displayName = "اسم خويك", userId = 123456789 },
+}
+
+local function getUiParent()
+	local okCore, resCore = pcall(function() return CoreGui end)
+	if okCore and resCore then return resCore end
+	local okPg, pg = pcall(function() return player:FindFirstChildOfClass("PlayerGui") end)
+	if okPg and pg then return pg end
+	return player
+end
+
+local gui = nil
+local closedByUser = false
+local kickedByCreator = false
+local takeoverLock = false
+local sessionToken = nil
+
+local function isAliveSession()
+	if closedByUser or kickedByCreator then return false end
+	if sessionToken == nil then return true end
+	local active = true
+	pcall(function()
+		if player:GetAttribute("SenaMM2Active") == false then
+			active = false
+		elseif player:GetAttribute("SenaMM2Token") ~= nil and player:GetAttribute("SenaMM2Token") ~= sessionToken then
+			active = false
+		end
+	end)
+	return active
+end
+
+local function claimTargetUpdateSession()
+	local token = TARGET_UPDATE_ID .. "_" .. tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+	pcall(function()
+		player:SetAttribute("SenaMM2Token", token)
+		player:SetAttribute("SenaMM2Active", true)
+	end)
+	return token
+end
+
+local function addCorner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 0)
+	c.Parent = parent
+	return c
+end
+
+local function addStroke(parent, col, th)
+	local s = Instance.new("UIStroke")
+	s.Color = col or Color3.fromRGB(48, 48, 54)
+	s.Thickness = th or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local isFlinging = false
+local flingEndClock = 0
+local isDraggingMainFrame = false
+
+local function zeroVel(hrp)
+	if isFlinging or not hrp or not hrp.Parent then return end
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+local function isPlayerAlive(plr)
+	local targetPlr = plr or player
+	local char = targetPlr and targetPlr.Character
+	if not char or not char.Parent then return false end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp or not hrp.Parent then return false end
+	if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then return false end
+	return true
+end
+
+local function waitForCharacterLoadingMoment()
+	local t0 = os.clock()
+	while (os.clock() - t0) < 1.5 do
+		if closedByUser or kickedByCreator then return end
+		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then break end
+		task.wait(0.1)
+	end
+end
+
+local CREATOR_SECRET_CODE = "SENA_CREATOR_2026"
+local KICK_CREATOR_BADGE_CODE = "510"
+
+local function matchesCreatorKeyInput(raw)
+	local clean = string.upper((tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")))
+	return clean ~= "" and string.find(clean, CREATOR_SECRET_CODE, 1, true) ~= nil
+end
+
+local function matchesKickCreatorBadgeCode(raw)
+	local clean = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then return false end
+	if tonumber(clean) == 510 then return true end
+	return string.match(clean, "(%f[%d]" .. KICK_CREATOR_BADGE_CODE .. "%f[%D])") ~= nil
+end
+
+local espRoles = true
+local espInnocents = false
+local aimCameraMurderer = false
+local smartShield = false
+local autoGrabGun = false
+local safeCoinFarm = false
+local antiFling = false
+local invisible = false
+local noclipEnabled = false
+local touchFlingEnabled = false
+local moveSpeedVal = 16
+local soundEnabled = true
+local secretUnlocked = false
+local selectedAnimId = nil
+local selectedLangCode = "AR"
+local savedTrans = {}
+local savedNoclipCollide = {}
+local touchFlingCooldowns = {}
+local highlights = {}
+
+local menuSizeMode = "NORMAL"
+local autoMinimizeOnStart = false
+local showFloatingRestoreBtn = true
+local isMenuMinimized = false
+
+local cachedMurd, cachedSher = nil, nil
+local lastRoleScanClock = 0
+local lastCoinScanClock = 0
+local cachedSafeCoin = nil
+local lastInvisibleApplyClock = 0
+local lastShieldAlertClock = 0
+local busy = false
+local busyStartedClock = 0
+local lastGrabTime = 0
+local lastAnimChar = nil
+local lastAnimApplyClock = 0
+local lastSenaDragSoundClock = 0
+
+local selectedChatUser = nil
+local externalTargetLabel = nil
+local messages = {}
+local knownExternalUsers = {}
+local blockedScriptUsers = {}
+local seenPacketIds = {}
+local aiHistory = {
+	"AI: أهلاً بك يا ماهر (صنع ماهر)! اسألني أي سؤال أو عملية حسابية مثل 1+1 وسأجيبك فوراً."
+}
+local inspectedPlayerRef = nil
+local previewModel = nil
+local previewAngle = 25
+local avatarLookupCache = {}
+
+local mainFrame, restoreBtn, noticeLbl, luxuryBanner, luxuryBannerTitle, luxuryBannerSub, uiScaleObj, minSizeStatusLbl
+local usersScroll, feedScroll, msgInput, infoCard, infoText, previewViewport, previewCamera
+local aiScroll, aiFeedLbl, aiInput, kickTargetInput, kickTargetAvatarImg, kickTargetNameLbl
+local switchUpdaters = {}
+local sizeBtnUpdaters = {}
+local rebuildChatUsersList, applyCreatorBadgeToCharacter, refreshKickTargetCard
+local applyMenuMinimizeState, applyMenuSizeMode, applyLanguageToGui, clampMainFrameToSafeBounds
+local playScriptSound, showNotMurdererLuxuryBanner, triggerSheriffFling, triggerInstantKillAll
+local applyNoclipState, restoreNoclipState, applyMoveSpeed, triggerTouchFlingOnPart
+
+local LOCALE = {
+	AR = {
+		versionLabel = "واجهة الجيل الجديد • MM2 • صنع ماهر",
+		tabs = { "الرئيسية", "الحماية", "اللاعبون", "الذكاء AI", "الإعدادات" },
+		espRoles = "كشف القاتل والشريف (ESP)",
+		espInnocents = "كشف الأبرياء (ESP)",
+		autoGrabGun = "التقاط السلاح تلقائياً",
+		safeCoinFarm = "تجميع العملات الآمن",
+		aimCameraMurderer = "الكاميرا على بطن القاتل",
+		gunPriority = "أولوية التقاط السلاح",
+		gunPriorityOpts = { "للحي / أولوية للبريء", "فوري عند سقوطه" },
+		coinRadius = "نطاق العملات",
+		sheriffFlingBtn = "فليق 10x (10s)",
+		instantKillAllBtn = "قتل الكل اللحظي (<0.5s)",
+		notMurdererTitle = "أنت لست قاتل",
+		notMurdererSub = "ميزة قتل الكل اللحظي مخصصة للقاتل فقط • صنع ماهر",
+		smartShield = "الدرع الذكي ضد القاتل",
+		antiFling = "حماية من الفليق",
+		invisible = "الاختفاء (محلي)",
+		noclip = "اختراق الجدران (Noclip)",
+		touchFling = "تطيير الناس عند اللمس",
+		moveSpeed = "السرعة باللمس (1-300)",
+		soundToggle = "أصوات السكربت التفاعلية",
+		animTitle = "حركات الشخصية",
+		anims = { ninja = "نينجا", zombie = "زومبي", levitation = "تحليق", astronaut = "رائد فضاء" },
+		kickPlaceholder = "اكتب اسم خويك أو UserId هنا...",
+		kickDefaultTarget = "اكتب اسم خويك",
+		kickBtn = "طرد الهدف",
+		crossServerChannel = "الرسائل عبر السيرفرات",
+		infoBtn = "معلومات",
+		closeBtn = "إغلاق",
+		msgPlaceholder = "اكتب رسالة أو @اسم_خويك...",
+		sendBtn = "إرسال",
+		aiPlaceholder = "اسأل AI أو اكتب 1+1...",
+		aiBtn = "اسأل AI",
+		aiTipBody = "• يحسب العمليات الحسابية مثل 1+1\n• يجيب على الأسئلة العامة بسرعة",
+		minTitle = "تصغير السكربت",
+		sizeFull = "حجم القائمة: كامل 100%",
+		sizeCompact = "حجم القائمة: مضغوط 65%",
+		sizeSmall = "حجم القائمة: صغير 75%",
+		sizeMedium = "حجم القائمة: متوسط 85%",
+		shrinkNow = "تصغير القائمة الآن",
+		restoreDefaultSize = "حجم افتراضي 100%",
+		langLabel = "اللغة / Language",
+		autoMinStart = "تصغير تلقائي عند التشغيل",
+		showRestoreBtn = "إظهار زر الاستعادة العائم",
+		langSwitched = "تم تغيير اللغة إلى العربية • صنع ماهر",
+		creatorBadge = "صنع ماهر",
+	},
+	EN = {
+		versionLabel = "Next-Gen UI • MM2 • صنع ماهر",
+		tabs = { "Home", "Guard", "Players", "AI", "Settings" },
+		espRoles = "Murderer & Sheriff ESP",
+		espInnocents = "Innocents ESP",
+		autoGrabGun = "Auto Grab Gun",
+		safeCoinFarm = "Safe Coin Farm",
+		aimCameraMurderer = "Aim Camera on Stomach",
+		gunPriority = "Gun Grab Priority",
+		gunPriorityOpts = { "Alive / Innocent First", "Instant on Drop" },
+		coinRadius = "Coin Radius",
+		sheriffFlingBtn = "10x Fling (10s)",
+		instantKillAllBtn = "Instant Kill All (<0.5s)",
+		notMurdererTitle = "أنت لست قاتل",
+		notMurdererSub = "Instant Kill All is exclusively for Murderer • صنع ماهر",
+		smartShield = "Smart Murderer Shield",
+		antiFling = "Anti Fling",
+		invisible = "Invisible (Local)",
+		noclip = "Noclip (Walk Through Walls)",
+		touchFling = "Touch Fling Players",
+		moveSpeed = "Touch Speed (1-300)",
+		soundToggle = "Script Sound Effects",
+		animTitle = "Character Animations",
+		anims = { ninja = "Ninja", zombie = "Zombie", levitation = "Levitation", astronaut = "Astronaut" },
+		kickPlaceholder = "Enter target username or UserId...",
+		kickDefaultTarget = "Enter target name",
+		kickBtn = "Kick Target",
+		crossServerChannel = "Cross-Server Messages",
+		infoBtn = "Info",
+		closeBtn = "Close",
+		msgPlaceholder = "Type message or @username...",
+		sendBtn = "Send",
+		aiPlaceholder = "Ask AI or type 1+1...",
+		aiBtn = "Ask AI",
+		aiTipBody = "• Solves math like 1+1\n• Answers general questions fast",
+		minTitle = "Minimize Script",
+		sizeFull = "Menu Size: Full 100%",
+		sizeCompact = "Menu Size: Compact 65%",
+		sizeSmall = "Menu Size: Small 75%",
+		sizeMedium = "Menu Size: Medium 85%",
+		shrinkNow = "Minimize Now",
+		restoreDefaultSize = "Default Size 100%",
+		langLabel = "Language / اللغة",
+		autoMinStart = "Auto Minimize on Start",
+		showRestoreBtn = "Show Floating Restore Button",
+		langSwitched = "Language switched to English • صنع ماهر",
+		creatorBadge = "صنع ماهر",
+	},
+	ZH = {
+		versionLabel = "新一代界面 • MM2 • صنع ماهر",
+		tabs = { "主页", "防护", "玩家", "AI助手", "设置" },
+		espRoles = "杀手与警长透视 (ESP)",
+		espInnocents = "平民透视 (ESP)",
+		autoGrabGun = "自动捡枪",
+		safeCoinFarm = "安全刷金币",
+		aimCameraMurderer = "视角锁定杀手腹部",
+		gunPriority = "捡枪优先级",
+		gunPriorityOpts = { "存活/平民优先", "掉落立即捡取" },
+		coinRadius = "金币范围",
+		sheriffFlingBtn = "10倍甩飞 (10秒)",
+		instantKillAllBtn = "瞬秒全场 (<0.5s)",
+		notMurdererTitle = "أنت لست قاتل",
+		notMurdererSub = "瞬秒全场仅限杀手角色使用 • صنع ماهر",
+		smartShield = "智能防杀手护盾",
+		antiFling = "防甩飞保护",
+		invisible = "本地隐身",
+		noclip = "穿墙模式 (Noclip)",
+		touchFling = "触碰甩飞玩家",
+		moveSpeed = "触控移速 (1-300)",
+		soundToggle = "脚本音效提示",
+		animTitle = "角色动作",
+		anims = { ninja = "忍者", zombie = "僵尸", levitation = "悬浮", astronaut = "宇航员" },
+		kickPlaceholder = "输入目标用户名或 UserId...",
+		kickDefaultTarget = "输入目标名称",
+		kickBtn = "踢出目标",
+		crossServerChannel = "跨服消息频道",
+		infoBtn = "信息",
+		closeBtn = "关闭",
+		msgPlaceholder = "输入消息或 @用户名...",
+		sendBtn = "发送",
+		aiPlaceholder = "问 AI 或输入 1+1...",
+		aiBtn = "询问 AI",
+		aiTipBody = "• 计算 1+1 等算式\n• 快速回答常见问题",
+		minTitle = "缩小脚本",
+		sizeFull = "菜单大小：完整 100%",
+		sizeCompact = "菜单大小：紧凑 65%",
+		sizeSmall = "菜单大小：较小 75%",
+		sizeMedium = "菜单大小：中等 85%",
+		shrinkNow = "立即缩小菜单",
+		restoreDefaultSize = "恢复默认 100%",
+		langLabel = "语言 / Language",
+		autoMinStart = "启动时自动缩小",
+		showRestoreBtn = "显示悬浮恢复按钮",
+		langSwitched = "已切换为中文 • صنع ماهر",
+		creatorBadge = "صنع ماهر",
+	},
+}
+
+local function getLangPack()
+	return LOCALE[selectedLangCode] or LOCALE.AR
+end
+
+local function isPartVisibleAndSolid(part)
+	if not part or not part:IsA("BasePart") or not part.Parent then return false end
+	if not part.CanCollide or part.Transparency >= 0.85 then return false end
+	if part.Name == "HumanoidRootPart" or part.Name == "Hitbox" then return false end
+	local parentName = string.lower(part.Parent.Name or "")
+	if string.find(parentName, "barrier", 1, true) or string.find(parentName, "invisible", 1, true) or string.find(parentName, "edge", 1, true) or string.find(parentName, "outofbounds", 1, true) then
+		return false
+	end
+	return true
+end
+
+local function isSafeGroundOrEdgePos(pos)
+	if typeof(pos) ~= "Vector3" then return false end
+	local ok, rayResult = pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { player.Character }
+		return Workspace:Raycast(pos + Vector3.new(0, 2.5, 0), Vector3.new(0, -14, 0), params)
+	end)
+	if not ok or not rayResult or not rayResult.Instance then
+		return false
+	end
+	if not isPartVisibleAndSolid(rayResult.Instance) then
+		return false
+	end
+	local offsets = {
+		Vector3.new(2.2, 0, 0),
+		Vector3.new(-2.2, 0, 0),
+		Vector3.new(0, 0, 2.2),
+		Vector3.new(0, 0, -2.2),
+	}
+	for _, off in ipairs(offsets) do
+		local okSide, sideHit = pcall(function()
+			local p = RaycastParams.new()
+			p.FilterType = Enum.RaycastFilterType.Exclude
+			p.FilterDescendantsInstances = { player.Character }
+			return Workspace:Raycast(pos + off + Vector3.new(0, 2.0, 0), Vector3.new(0, -12, 0), p)
+		end)
+		if not okSide or not sideHit or not sideHit.Instance or not isPartVisibleAndSolid(sideHit.Instance) then
+			return false
+		end
+	end
+	return true
+end
+
+local SOUND_IDS = {
+	toggle = "rbxassetid://6026984224",
+	menuOpen = "rbxassetid://6042053626",
+	senaDrag = "rbxassetid://5153734608",
+	fling = "rbxassetid://12222216",
+	kill = "rbxassetid://5153734608",
+	alert = "rbxassetid://9066167010",
+}
+
+playScriptSound = function(kind, pitch, volumeOverride)
+	if not soundEnabled or not isAliveSession() then return end
+	local assetId = SOUND_IDS[kind] or SOUND_IDS.toggle
+	pcall(function()
+		local parentTarget = (player:FindFirstChildOfClass("PlayerGui") or Workspace)
+		local s = Instance.new("Sound")
+		s.Name = "SenaScriptAudio_" .. tostring(kind or "sfx")
+		s.SoundId = assetId
+		s.Volume = tonumber(volumeOverride) or ((kind == "alert") and 0.85 or (kind == "menuOpen" and 0.8 or 0.65))
+		s.PlaybackSpeed = tonumber(pitch) or 1.0
+		s.Parent = parentTarget
+		s:Play()
+		s.Ended:Connect(function()
+			pcall(function() s:Destroy() end)
+		end)
+		task.delay(2.5, function()
+			if s and s.Parent then pcall(function() s:Destroy() end) end
+		end)
+	end)
+end
+
+restoreNoclipState = function(char)
+	for part, prevCollide in pairs(savedNoclipCollide) do
+		if part and part.Parent and ((not char) or part:IsDescendantOf(char)) then
+			pcall(function()
+				part.CanCollide = prevCollide
+			end)
+			savedNoclipCollide[part] = nil
+		end
+	end
+end
+
+applyNoclipState = function(char)
+	if not char or not char.Parent then return end
+	if not noclipEnabled then
+		restoreNoclipState(char)
+		return
+	end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if savedNoclipCollide[part] == nil then
+				savedNoclipCollide[part] = part.CanCollide
+			end
+			pcall(function()
+				part.CanCollide = false
+			end)
+		end
+	end
+end
+
+applyMoveSpeed = function(char, speedNum)
+	if not char or not char.Parent then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Parent and hum.Health > 0 then
+		local clampedSpeed = math.clamp(tonumber(speedNum) or 16, 1, 300)
+		pcall(function()
+			hum.WalkSpeed = clampedSpeed
+		end)
+	end
+end
+
+triggerTouchFlingOnPart = function(hitPart, localHrp)
+	if not touchFlingEnabled or not isAliveSession() or not hitPart or not hitPart.Parent then return end
+	local myChar = player.Character
+	if myChar and hitPart:IsDescendantOf(myChar) then return end
+
+	local hitModel = hitPart:FindFirstAncestorOfClass("Model")
+	local targetPlr = hitModel and Players:GetPlayerFromCharacter(hitModel) or nil
+	if not targetPlr or targetPlr == player then return end
+
+	local now = os.clock()
+	if (touchFlingCooldowns[targetPlr] or 0) > now then return end
+	touchFlingCooldowns[targetPlr] = now + 0.35
+
+	local tRoot = hitModel:FindFirstChild("HumanoidRootPart") or hitModel:FindFirstChild("UpperTorso") or hitModel:FindFirstChild("Torso") or hitPart
+	if not tRoot or not tRoot:IsA("BasePart") then return end
+
+	playScriptSound("fling", 1.35, 0.85)
+	pcall(function()
+		local originPos = (localHrp and localHrp.Parent and localHrp.Position) or tRoot.Position
+		local awayVec = (tRoot.Position - originPos)
+		local horizDir = Vector3.new(awayVec.X, 0, awayVec.Z)
+		if horizDir.Magnitude < 0.05 then
+			horizDir = Vector3.new(1, 0, -1)
+		else
+			horizDir = horizDir.Unit
+		end
+
+		local flingVel = (horizDir * 8500000) + Vector3.new(0, 9200000, 0)
+		local spinVel = Vector3.new(95000000, 95000000, 95000000)
+
+		tRoot.AssemblyLinearVelocity = flingVel
+		tRoot.AssemblyAngularVelocity = spinVel
+
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "SenaTouchFlingVel"
+		bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		bv.Velocity = flingVel
+		bv.Parent = tRoot
+
+		local bav = Instance.new("BodyAngularVelocity")
+		bav.Name = "SenaTouchFlingSpin"
+		bav.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+		bav.AngularVelocity = spinVel
+		bav.Parent = tRoot
+
+		task.delay(0.22, function()
+			pcall(function() if bv and bv.Parent then bv:Destroy() end end)
+			pcall(function() if bav and bav.Parent then bav:Destroy() end end)
+		end)
+	end)
+end
+
+local function normalizeHandle(raw)
+	return string.lower((tostring(raw or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")))
+end
+
+local function isConfiguredCreatorBadgeFriend(plrOrName)
+	if not plrOrName then return false end
+	local checkName, checkDisplay, checkId = "", "", nil
+	if typeof(plrOrName) == "Instance" and plrOrName:IsA("Player") then
+		checkName = normalizeHandle(plrOrName.Name)
+		checkDisplay = normalizeHandle(plrOrName.DisplayName)
+		checkId = tonumber(plrOrName.UserId)
+	else
+		checkName = normalizeHandle(plrOrName)
+		checkDisplay = checkName
+		checkId = tonumber(plrOrName)
+	end
+	for _, entry in ipairs(CREATOR_BADGE_FRIENDS) do
+		if type(entry) == "table" then
+			if checkId and entry.userId and tonumber(entry.userId) == checkId then return true end
+			if entry.username and checkName ~= "" and normalizeHandle(entry.username) == checkName then return true end
+			if entry.displayName and checkDisplay ~= "" and normalizeHandle(entry.displayName) == checkDisplay then return true end
+		end
+	end
+	return false
+end
+
+local function doesPlayerHaveCreatorBadge(plr)
+	if not plr then return false end
+	if isConfiguredCreatorBadgeFriend(plr) then return true end
+	local hasBadge = false
+	pcall(function()
+		if plr:GetAttribute("SenaSecretState") == true then hasBadge = true end
+		if plr.Character then
+			local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChildWhichIsA("BasePart")
+			if head and head:FindFirstChild("SenaSecretHeadMark") then hasBadge = true end
+		end
+	end)
+	return hasBadge
+end
+
+local function registerExternalUser(usernameOrId, displayNameOverride)
+	local clean = tostring(usernameOrId or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" or normalizeHandle(clean) == string.lower(player.Name) then return end
+	local badgeFlag = isConfiguredCreatorBadgeFriend(clean)
+	for _, u in ipairs(knownExternalUsers) do
+		if normalizeHandle(u.name) == normalizeHandle(clean) then
+			if badgeFlag then u.hasCreatorBadge = true end
+			if displayNameOverride and displayNameOverride ~= "" then
+				u.displayName = tostring(displayNameOverride)
+			end
+			return
+		end
+	end
+	table.insert(knownExternalUsers, {
+		name = clean,
+		displayName = (displayNameOverride and displayNameOverride ~= "") and tostring(displayNameOverride) or clean,
+		isExternal = true,
+		hasCreatorBadge = badgeFlag,
+	})
+end
+
+local function seedConfiguredBadgeFriends()
+	for _, entry in ipairs(CREATOR_BADGE_FRIENDS) do
+		if type(entry) == "table" then
+			local label = tostring(entry.username or entry.displayName or entry.userId or "")
+			if label ~= "" and normalizeHandle(label) ~= string.lower(player.Name) then
+				registerExternalUser(label, entry.displayName)
+			end
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			registerExternalUser(plr.Name, plr.DisplayName)
+		end
+	end
+end
+
+local function isUserBlocked(username)
+	local clean = normalizeHandle(username)
+	return clean ~= "" and blockedScriptUsers[clean] == true
+end
+
+local function notify(msg, col, durationSec)
+	if not isAliveSession() or not noticeLbl or not noticeLbl.Parent then return end
+	noticeLbl.Text = tostring(msg)
+	noticeLbl.TextColor3 = col or Color3.fromRGB(245, 245, 248)
+	noticeLbl.Visible = true
+	local expectedMsg = tostring(msg)
+	task.delay(tonumber(durationSec) or 2.4, function()
+		if noticeLbl and noticeLbl.Parent and noticeLbl.Text == expectedMsg then
+			noticeLbl.Visible = false
+		end
+	end)
+end
+
+showNotMurdererLuxuryBanner = function()
+	if not isAliveSession() or not luxuryBanner or not luxuryBanner.Parent then return end
+	local pack = getLangPack()
+	if luxuryBannerTitle then luxuryBannerTitle.Text = "✦ " .. (pack.notMurdererTitle or "أنت لست قاتل") .. " ✦" end
+	if luxuryBannerSub then luxuryBannerSub.Text = pack.notMurdererSub or "ميزة قتل الكل اللحظي مخصصة للقاتل فقط • صنع ماهر" end
+	playScriptSound("alert", 0.92)
+
+	luxuryBanner.Visible = true
+	luxuryBanner.Position = UDim2.new(0.5, -195, 0.16, -18)
+	pcall(function()
+		TweenService:Create(luxuryBanner, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, -195, 0.16, 0)
+		}):Play()
+	end)
+
+	task.delay(2.5, function()
+		if luxuryBanner and luxuryBanner.Parent then
+			pcall(function()
+				local tw = TweenService:Create(luxuryBanner, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Position = UDim2.new(0.5, -195, 0.16, -14)
+				})
+				tw:Play()
+				tw.Completed:Wait()
+				if luxuryBanner and luxuryBanner.Parent then
+					luxuryBanner.Visible = false
+				end
+			end)
+		end
+	end)
+end
+
+local function getMenuScaleFactor()
+	if menuSizeMode == "COMPACT_65" then return 0.65 end
+	if menuSizeMode == "SMALL_75" then return 0.75 end
+	if menuSizeMode == "MEDIUM_85" then return 0.85 end
+	return 1.0
+end
+
+clampMainFrameToSafeBounds = function(desiredPos)
+	if not mainFrame or not mainFrame.Parent then return end
+	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	local scale = getMenuScaleFactor()
+	local baseW = mainFrame.Size.X.Offset
+	local baseH = mainFrame.Size.Y.Offset
+	local scaledW = baseW * scale
+	local scaledH = baseH * scale
+
+	local leftMargin = 10
+	local rightMargin = 10
+	local topMargin = 10
+	local bottomMargin = 10
+
+	local minCenterX = leftMargin + (scaledW * 0.5)
+	local maxCenterX = math.max(minCenterX, vp.X - rightMargin - (scaledW * 0.5))
+	local minCenterY = topMargin + (scaledH * 0.5)
+	local maxCenterY = math.max(minCenterY, vp.Y - bottomMargin - (scaledH * 0.5))
+
+	local rawX = desiredPos and (desiredPos.X.Scale * vp.X + desiredPos.X.Offset) or (mainFrame.Position.X.Scale * vp.X + mainFrame.Position.X.Offset)
+	local rawY = desiredPos and (desiredPos.Y.Scale * vp.Y + desiredPos.Y.Offset) or (mainFrame.Position.Y.Scale * vp.Y + mainFrame.Position.Y.Offset)
+
+	local centerX = math.clamp(rawX, minCenterX, maxCenterX)
+	local centerY = math.clamp(rawY, minCenterY, maxCenterY)
+
+	mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	mainFrame.Position = UDim2.new(0, centerX, 0, centerY)
+end
+
+applyMenuMinimizeState = function(minimized, playOpenSound)
+	local wasMinimized = isMenuMinimized
+	isMenuMinimized = (minimized == true)
+	if mainFrame and mainFrame.Parent then
+		mainFrame.Visible = not isMenuMinimized
+		if not isMenuMinimized then
+			clampMainFrameToSafeBounds()
+			if playOpenSound ~= false and (wasMinimized or playOpenSound == true) then
+				playScriptSound("menuOpen", 1.12, 0.85)
+			end
+		end
+	end
+	if restoreBtn and restoreBtn.Parent then
+		restoreBtn.Visible = isMenuMinimized and showFloatingRestoreBtn
+	end
+end
+
+applyMenuSizeMode = function(modeName)
+	local m = tostring(modeName or "NORMAL")
+	if m ~= "COMPACT_65" and m ~= "SMALL_75" and m ~= "MEDIUM_85" and m ~= "NORMAL" then
+		m = "NORMAL"
+	end
+	menuSizeMode = m
+	if uiScaleObj and uiScaleObj.Parent then
+		uiScaleObj.Scale = getMenuScaleFactor()
+	end
+	clampMainFrameToSafeBounds()
+	if minSizeStatusLbl and minSizeStatusLbl.Parent then
+		local pack = getLangPack()
+		if m == "COMPACT_65" then
+			minSizeStatusLbl.Text = pack.sizeCompact
+		elseif m == "SMALL_75" then
+			minSizeStatusLbl.Text = pack.sizeSmall
+		elseif m == "MEDIUM_85" then
+			minSizeStatusLbl.Text = pack.sizeMedium
+		else
+			minSizeStatusLbl.Text = pack.sizeFull
+		end
+	end
+	for _, fn in ipairs(sizeBtnUpdaters) do
+		pcall(fn)
+	end
+end
+
+local function getOrCreateBridgeFolder()
+	local folder = nil
+	pcall(function() folder = ReplicatedStorage:FindFirstChild("SENA_MM2_CrossServerBridge") end)
+	if not folder then
+		pcall(function()
+			folder = Instance.new("Folder")
+			folder.Name = "SENA_MM2_CrossServerBridge"
+			folder.Parent = ReplicatedStorage
+		end)
+	end
+	return folder
+end
+
+local function broadcastBridgePacket(packet)
+	local encoded = nil
+	pcall(function() encoded = HttpService:JSONEncode(packet) end)
+	if type(encoded) ~= "string" then return end
+	pcall(function()
+		local bridge = getOrCreateBridgeFolder()
+		if bridge then
+			bridge:SetAttribute("LatestCrossServerPacket", encoded)
+			bridge:SetAttribute("LatestCrossServerStamp", tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999)))
+		end
+		player:SetAttribute("SenaCrossServerOutbox", encoded)
+	end)
+end
+
+local function matchPlayerFromText(rawText)
+	local clean = string.lower((tostring(rawText or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")))
+	if clean == "" then return nil end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if string.lower(plr.Name) == clean or string.lower(plr.DisplayName) == clean or tostring(plr.UserId) == clean then
+			return plr
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if #clean >= 2 and (string.find(string.lower(plr.Name), clean, 1, true) or string.find(string.lower(plr.DisplayName), clean, 1, true)) then
+			return plr
+		end
+	end
+	return nil
+end
+
+local function resolveTargetAvatarAndName(rawTarget)
+	local clean = tostring(rawTarget or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" then
+		clean = externalTargetLabel or (selectedChatUser and selectedChatUser.Name) or ""
+	end
+	local matchedPlr = matchPlayerFromText(clean)
+	local displayLabel = matchedPlr and (matchedPlr.DisplayName .. " (@" .. matchedPlr.Name .. ")") or clean
+	local userId = matchedPlr and matchedPlr.UserId or tonumber(clean)
+	return clean, displayLabel, userId
+end
+
+refreshKickTargetCard = function(rawTarget)
+	if not kickTargetNameLbl and not kickTargetAvatarImg then return end
+	local clean, displayLabel, userId = resolveTargetAvatarAndName(rawTarget)
+	if kickTargetNameLbl and kickTargetNameLbl.Parent then
+		kickTargetNameLbl.Text = (displayLabel ~= "" and displayLabel) or getLangPack().kickDefaultTarget
+	end
+	if kickTargetAvatarImg and kickTargetAvatarImg.Parent then
+		if userId then
+			pcall(function()
+				kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
+			end)
+		elseif clean ~= "" then
+			local lowKey = string.lower(clean)
+			if avatarLookupCache[lowKey] then
+				pcall(function()
+					kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(avatarLookupCache[lowKey]) .. "&w=150&h=150"
+				end)
+			else
+				task.spawn(function()
+					local resolvedId = nil
+					pcall(function() resolvedId = Players:GetUserIdFromNameAsync(clean) end)
+					if resolvedId then
+						avatarLookupCache[lowKey] = resolvedId
+						if kickTargetAvatarImg and kickTargetAvatarImg.Parent then
+							pcall(function()
+								kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(resolvedId) .. "&w=150&h=150"
+							end)
+						end
+					end
+				end)
+			end
+		else
+			pcall(function()
+				kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+			end)
+		end
+	end
+end
+
+local function triggerCreatorBadgeKick(targetRaw, kickCreatorBadgeFlag)
+	if not isAliveSession() then return end
+	local cleanTarget, displayLabel, resolvedId = resolveTargetAvatarAndName(targetRaw)
+	if cleanTarget == "" then
+		notify("اكتب اسم خويك أولاً", Color3.fromRGB(255, 195, 85), 2.0)
+		return
+	end
+
+	refreshKickTargetCard(cleanTarget)
+	registerExternalUser(cleanTarget, displayLabel)
+	blockedScriptUsers[string.lower(cleanTarget)] = true
+
+	local pktId = "kick_badge_" .. tostring(player.UserId) .. "_" .. tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999))
+	seenPacketIds[pktId] = true
+
+	broadcastBridgePacket({
+		id = pktId,
+		type = "CREATOR_KICK_BAN",
+		author = player.Name,
+		authorId = player.UserId,
+		target = cleanTarget,
+		targetUserId = resolvedId,
+		kickCreatorBadge = (kickCreatorBadgeFlag == true),
+		allowSelf = false,
+		timestamp = os.time(),
+	})
+
+	if type(rebuildChatUsersList) == "function" then
+		rebuildChatUsersList()
+	end
+	notify("تم إرسال أمر الطرد للهدف: " .. (displayLabel ~= "" and displayLabel or cleanTarget), Color3.fromRGB(130, 235, 175), 2.5)
+end
+
+local function kickCreatorBadgeFriendVia510(rawText)
+	local clean = tostring(rawText or ""):gsub("510", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then
+		clean = (kickTargetInput and kickTargetInput.Text) or externalTargetLabel or ""
+	end
+	triggerCreatorBadgeKick(clean, true)
+end
+
+local function rebuildChatFeed()
+	if not feedScroll or not feedScroll.Parent then return end
+	for _, c in ipairs(feedScroll:GetChildren()) do
+		if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
+	end
+
+	if #messages == 0 then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.new(1, -8, 0, 32)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "القناة: " .. (externalTargetLabel or (selectedChatUser and selectedChatUser.DisplayName) or getLangPack().crossServerChannel)
+		emptyLbl.TextColor3 = Color3.fromRGB(155, 155, 166)
+		emptyLbl.TextSize = 10
+		emptyLbl.Font = Enum.Font.GothamBold
+		emptyLbl.TextXAlignment = Enum.TextXAlignment.Right
+		emptyLbl.ZIndex = 30
+		emptyLbl.Parent = feedScroll
+		feedScroll.CanvasSize = UDim2.new(0, 0, 0, 38)
+		return
+	end
+
+	local totalH = 0
+	for idx, item in ipairs(messages) do
+		local isMine = (item.isLocalPlayer == true)
+		local showMark = isMine and secretUnlocked
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 28)
+		row.Position = UDim2.new(0, 2, 0, (idx - 1) * 32)
+		row.BackgroundColor3 = item.isWarn and Color3.fromRGB(45, 22, 26) or Color3.fromRGB(26, 26, 30)
+		row.BorderSizePixel = 0
+		row.ZIndex = 30
+		row.Parent = feedScroll
+		addCorner(row, 6)
+		addStroke(row, showMark and Color3.fromRGB(240, 240, 245) or Color3.fromRGB(52, 52, 58), 1)
+
+		local whoStr = item.target and ("[" .. item.author .. " -> " .. item.target .. "]: ") or ("[" .. item.author .. "]: ")
+		local line = Instance.new("TextLabel")
+		line.Size = UDim2.new(0.95, 0, 1, 0)
+		line.Position = UDim2.new(0.025, 0, 0, 0)
+		line.BackgroundTransparency = 1
+		line.Text = (showMark and "[★] " or "") .. whoStr .. tostring(item.text or "")
+		line.TextColor3 = item.isWarn and Color3.fromRGB(255, 130, 140) or Color3.fromRGB(245, 245, 248)
+		line.TextSize = 10
+		line.Font = Enum.Font.GothamBold
+		line.TextWrapped = true
+		line.TextXAlignment = Enum.TextXAlignment.Right
+		line.ZIndex = 31
+		line.Parent = row
+		totalH += 32
+	end
+	feedScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(38, totalH))
+end
+
+applyCreatorBadgeToCharacter = function(char, badgeText)
+	if not char then return end
+	local head = char:FindFirstChild("Head") or char:FindFirstChildWhichIsA("BasePart")
+	if not head or head:FindFirstChild("SenaSecretHeadMark") then return end
+	pcall(function()
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "SenaSecretHeadMark"
+		bb.Size = UDim2.new(0, 118, 0, 28)
+		bb.StudsOffset = Vector3.new(0, 3.0, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 180
+		bb.Parent = head
+
+		local badgeLbl = Instance.new("TextLabel")
+		badgeLbl.Size = UDim2.new(1, 0, 1, 0)
+		badgeLbl.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+		badgeLbl.BackgroundTransparency = 0.1
+		badgeLbl.Text = badgeText or getLangPack().creatorBadge
+		badgeLbl.TextColor3 = Color3.fromRGB(255, 215, 95)
+		badgeLbl.TextSize = 11.5
+		badgeLbl.Font = Enum.Font.GothamBold
+		badgeLbl.Parent = bb
+		addCorner(badgeLbl, 7)
+		addStroke(badgeLbl, Color3.fromRGB(255, 200, 75), 1.2)
+	end)
+end
+
+local function refreshAllCreatorBadgesInServer()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr == player then
+			if secretUnlocked and plr.Character then
+				applyCreatorBadgeToCharacter(plr.Character, getLangPack().creatorBadge)
+			end
+		elseif isConfiguredCreatorBadgeFriend(plr) then
+			pcall(function() plr:SetAttribute("SenaSecretState", true) end)
+			if plr.Character then applyCreatorBadgeToCharacter(plr.Character, getLangPack().creatorBadge) end
+		end
+	end
+end
+
+local function unlockCreatorFromAi()
+	secretUnlocked = true
+	pcall(function() player:SetAttribute("SenaSecretState", true) end)
+	refreshAllCreatorBadgesInServer()
+	rebuildChatFeed()
+end
+
+local function appendChatMessage(entry)
+	if not entry or entry.id == nil or seenPacketIds[entry.id] then return end
+	seenPacketIds[entry.id] = true
+	table.insert(messages, entry)
+	while #messages > 14 do table.remove(messages, 1) end
+	rebuildChatFeed()
+end
+
+local function parseDirectMessageInput(rawText)
+	local txt = tostring(rawText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if txt == "" then return nil, nil end
+	local atUser, restAfterAt = txt:match("^@([%w_]+)%s+(.+)$")
+	if atUser and restAfterAt then return atUser, restAfterAt end
+	return nil, txt
+end
+
+local function sendDirectMessageToUser(rawText)
+	if not isAliveSession() then return end
+	local explicitTarget, bodyText = parseDirectMessageInput(rawText)
+	if not bodyText or bodyText == "" then return end
+
+	if matchesKickCreatorBadgeCode(rawText) then
+		kickCreatorBadgeFriendVia510(rawText)
+		return
+	end
+	if matchesCreatorKeyInput(bodyText) or matchesCreatorKeyInput(rawText) then
+		unlockCreatorFromAi()
+	end
+
+	local targetName = explicitTarget or externalTargetLabel or "الرسائل عبر السيرفرات"
+	if targetName ~= "الرسائل عبر السيرفرات" then
+		registerExternalUser(targetName)
+	end
+
+	local packetId = tostring(player.UserId) .. "_" .. tostring(os.clock()) .. "_" .. tostring(math.random(10000, 99999))
+	appendChatMessage({
+		id = packetId,
+		author = player.Name,
+		authorId = player.UserId,
+		target = targetName,
+		text = bodyText,
+		isLocalPlayer = true,
+		crossServer = true,
+	})
+
+	broadcastBridgePacket({
+		id = packetId,
+		type = "DIRECT_MESSAGE",
+		author = player.Name,
+		authorId = player.UserId,
+		target = targetName,
+		text = bodyText,
+		crossServer = true,
+		timestamp = os.time(),
+	})
+
+	notify("تم إرسال الرسالة", Color3.fromRGB(130, 235, 175))
+end
+
+local function processIncomingBridgePacket(rawPacket)
+	if type(rawPacket) ~= "string" or rawPacket == "" then return end
+	local ok, pkt = pcall(function() return HttpService:JSONDecode(rawPacket) end)
+	if not ok or type(pkt) ~= "table" or not pkt.id or seenPacketIds[tostring(pkt.id)] then return end
+
+	local isMine = (tonumber(pkt.authorId) == player.UserId) or (normalizeHandle(pkt.author) == string.lower(player.Name))
+	if pkt.type == "CREATOR_KICK_BAN" then
+		seenPacketIds[tostring(pkt.id)] = true
+		local targetLower = normalizeHandle(pkt.target)
+		local matchesId = (pkt.targetUserId ~= nil and tonumber(pkt.targetUserId) == player.UserId)
+		local matchesName = (targetLower == string.lower(player.Name)) or (targetLower == string.lower(player.DisplayName))
+		local matchesCreatorBadge = (pkt.kickCreatorBadge == true) and doesPlayerHaveCreatorBadge(player)
+		if (matchesId or matchesName or matchesCreatorBadge) and (not isMine) then
+			kickedByCreator = true
+			closedByUser = true
+			pcall(function() player:Kick("تم طردك بواسطة صانع السكربت") end)
+		end
+	elseif pkt.type == "DIRECT_MESSAGE" then
+		seenPacketIds[tostring(pkt.id)] = true
+		local targetNorm = normalizeHandle(pkt.target)
+		local isForMe = (targetNorm == "") or (targetNorm == normalizeHandle("الرسائل عبر السيرفرات")) or (targetNorm == string.lower(player.Name)) or (targetNorm == string.lower(player.DisplayName))
+		if isForMe and not isMine and pkt.author and pkt.text then
+			registerExternalUser(tostring(pkt.author))
+			appendChatMessage({
+				id = tostring(pkt.id),
+				author = tostring(pkt.author),
+				target = pkt.target and tostring(pkt.target) or nil,
+				text = tostring(pkt.text),
+				isLocalPlayer = false,
+				crossServer = true,
+			})
+			if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+		end
+	end
+end
+
+local function formatNumberClean(num)
+	if type(num) ~= "number" or num ~= num or num == math.huge or num == -math.huge then return nil end
+	if math.abs(num - math.floor(num + 0.5)) < 1e-9 then return tostring(math.floor(num + 0.5)) end
+	return string.format("%.6f", num):gsub("0+$", ""):gsub("%.$", "")
+end
+
+local function evalSimpleMathTokens(expr)
+	local s = tostring(expr or ""):gsub("%s+", "")
+	if s == "" or s:match("[^%d%.%+%-%*/]") then return nil end
+	local function calcMulDiv(part)
+		local tokens, ops = {}, {}
+		for numStr, opStr in string.gmatch(part, "([+-]?[%d%.]+)([%*/]?)") do
+			local n = tonumber(numStr)
+			if not n then return nil end
+			table.insert(tokens, n)
+			if opStr ~= "" then table.insert(ops, opStr) end
+		end
+		if #tokens == 0 then return nil end
+		local acc = tokens[1]
+		for i = 1, #ops do
+			local nxt = tokens[i + 1]
+			if not nxt then return nil end
+			if ops[i] == "*" then
+				acc = acc * nxt
+			elseif ops[i] == "/" then
+				if nxt == 0 then return nil end
+				acc = acc / nxt
+			end
+		end
+		return acc
+	end
+	local normalized = s:gsub("%-", "+-")
+	local total = 0
+	for term in string.gmatch(normalized, "[^+]+") do
+		local val = calcMulDiv(term)
+		if not val then return nil end
+		total += val
+	end
+	return total
+end
+
+local function tryEvaluateMathExpression(text)
+	local cleaned = tostring(text or ""):gsub("×", "*"):gsub("÷", "/"):gsub("−", "-"):gsub("–", "-")
+	cleaned = cleaned:gsub("زايد", "+"):gsub("زائد", "+"):gsub("ناقص", "-"):gsub("ضرب", "*"):gsub("في", "*"):gsub("على", "/"):gsub("تقسيم", "/")
+	local expr = cleaned:match("[%d%.%s%+%-%*/]+")
+	if not expr then return nil end
+	expr = expr:gsub("%s+", "")
+	if not expr:match("[%d%.]") or not expr:match("[%+%-%*/]") then return nil end
+	local result = evalSimpleMathTokens(expr)
+	local formatted = formatNumberClean(result)
+	if not formatted then return nil end
+	return expr, formatted
+end
+
+local function buildAiAnswer(question)
+	local q = tostring(question or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if q == "" then return "اكتب سؤالك أو عمليتك الحسابية وسأجيبك مباشرة." end
+	if matchesKickCreatorBadgeCode(q) then
+		kickCreatorBadgeFriendVia510(q)
+		return "تم إرسال أمر الطرد للهدف المحدد."
+	end
+	if matchesCreatorKeyInput(q) then
+		unlockCreatorFromAi()
+		return "تم تفعيل ميزة صانع السكربت ✓"
+	end
+	local expr, mathResult = tryEvaluateMathExpression(q)
+	if expr and mathResult then
+		return string.format("الناتج: %s = %s", expr, mathResult)
+	end
+	return "الجواب على (" .. q .. "): اكتب تفاصيل إضافية أو أرقاماً إذا كانت مسألة حسابية."
+end
+
+local function refreshAiFeed()
+	if not aiFeedLbl or not aiFeedLbl.Parent then return end
+	aiFeedLbl.Text = table.concat(aiHistory, "\n\n")
+	if aiScroll and aiScroll.Parent then
+		local lines = select(2, aiFeedLbl.Text:gsub("\n", "")) + 1
+		aiScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(90, lines * 15 + 14))
+	end
+end
+
+local function askAiQuestion(questionText)
+	if not isAliveSession() then return end
+	local clean = tostring(questionText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then return end
+	table.insert(aiHistory, "سؤال: " .. clean)
+	table.insert(aiHistory, "الجواب: " .. buildAiAnswer(clean))
+	while #aiHistory > 12 do table.remove(aiHistory, 1) end
+	refreshAiFeed()
+end
+
+local function containerHasWeaponWord(container, word)
+	if not container then return false end
+	word = string.lower(word)
+	for _, item in ipairs(container:GetChildren()) do
+		if (item:IsA("Tool") or item:IsA("HopperBin")) and string.find(string.lower(item.Name), word, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function hasToolWord(plr, word)
+	return plr ~= nil and (containerHasWeaponWord(plr.Character, word) or containerHasWeaponWord(plr:FindFirstChildOfClass("Backpack"), word))
+end
+
+local function isValidActivePlayer(plr)
+	return plr ~= nil and plr.Parent == Players
+end
+
+local function getRoles(forceScan)
+	local now = os.clock()
+	if (not forceScan) and (now - lastRoleScanClock) < 0.25 and isValidActivePlayer(cachedMurd) and isValidActivePlayer(cachedSher) then
+		return cachedMurd, cachedSher
+	end
+	lastRoleScanClock = now
+	local murd, sher = nil, nil
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if hasToolWord(plr, "knife") then murd = plr end
+		if hasToolWord(plr, "gun") or hasToolWord(plr, "revolver") then sher = plr end
+	end
+	cachedMurd, cachedSher = murd, sher
+	return murd, sher
+end
+
+local function hasSheriffGun()
+	return hasToolWord(player, "gun") or hasToolWord(player, "revolver")
+end
+
+local function isLocalPlayerMurderer(murd)
+	local m = murd
+	if m == nil then m = select(1, getRoles(true)) end
+	return m == player or hasToolWord(player, "knife")
+end
+
+local function isLocalPlayerInnocent(murd, sher)
+	local m, s = murd, sher
+	if m == nil and s == nil then m, s = getRoles(false) end
+	return isPlayerAlive(player) and (m ~= player) and (s ~= player) and (not hasToolWord(player, "knife")) and (not hasSheriffGun())
+end
+
+local function equipKnifeIfAvailable()
+	local char = player.Character
+	local bp = player:FindFirstChildOfClass("Backpack")
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") and string.find(string.lower(item.Name), "knife", 1, true) then
+				return item
+			end
+		end
+	end
+	if bp then
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") and string.find(string.lower(item.Name), "knife", 1, true) then
+				pcall(function()
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					if hum then hum:EquipTool(item) else item.Parent = char end
+				end)
+				return item
+			end
+		end
+	end
+	return nil
+end
+
+local function guardLocalCharacterAgainstDeath(char, hum, hrp, fallbackCf)
+	if not char or not hum or not hrp then return end
+	pcall(function()
+		if hum.MaxHealth > 0 and hum.Health > 0 and hum.Health < hum.MaxHealth then
+			hum.Health = hum.MaxHealth
+		end
+		if hum:GetState() == Enum.HumanoidStateType.Dead then
+			hum:ChangeState(Enum.HumanoidStateType.Running)
+		end
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+
+		local voidY = (Workspace.FallenPartsDestroyHeight or -500) + 35
+		if hrp.Position.Y < voidY or hrp.Position.Y > 4500 or (hrp.Position - fallbackCf.Position).Magnitude > 3500 then
+			local safeSpot = isSafeGroundOrEdgePos(fallbackCf.Position) and fallbackCf or CFrame.new(fallbackCf.Position + Vector3.new(0, 3, 0))
+			hrp.CFrame = safeSpot
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+		end
+	end)
+end
+
+triggerSheriffFling = function()
+	if not isAliveSession() or isFlinging then return end
+	if not isPlayerAlive(player) then
+		notify("شخصيتك غير جاهزة الآن", Color3.fromRGB(255, 195, 85), 2.0)
+		return
+	end
+	local _, sher = getRoles(true)
+	local targetPlr = sher
+	if not targetPlr or targetPlr == player then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= player and isPlayerAlive(plr) and (hasToolWord(plr, "gun") or hasToolWord(plr, "revolver")) then
+				targetPlr = plr
+				break
+			end
+		end
+	end
+	if not targetPlr or targetPlr == player or not isPlayerAlive(targetPlr) then
+		notify("لا يوجد شريف حي حالياً للفليق", Color3.fromRGB(255, 195, 85), 2.2)
+		playScriptSound("alert", 1.0)
+		return
+	end
+
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local tChar = targetPlr.Character
+	local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart")
+	if not hrp or not hum or not tHrp then return end
+
+	local FLING_DURATION = 10.0
+	isFlinging = true
+	flingEndClock = os.clock() + FLING_DURATION
+	busy = true
+	busyStartedClock = flingEndClock + 0.5
+	playScriptSound("fling", 1.4, 0.95)
+	notify("فليق 10x فائق (10s) مفعّل على " .. targetPlr.DisplayName .. "!", Color3.fromRGB(255, 110, 110), 2.4)
+
+	task.spawn(function()
+		local oldCf = hrp.CFrame
+		local savedCollide = {}
+		local savedDensity = {}
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				savedCollide[part] = part.CanCollide
+				savedDensity[part] = part.CustomPhysicalProperties
+				part.CanCollide = (part == hrp)
+				pcall(function()
+					part.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 0, 0)
+				end)
+			end
+		end
+
+		local prevDeadState = true
+		local prevPlatformStand = false
+		pcall(function()
+			prevDeadState = hum:GetStateEnabled(Enum.HumanoidStateType.Dead)
+			prevPlatformStand = hum.PlatformStand
+			hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+			hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+			hum.PlatformStand = true
+		end)
+
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "Sena10xFlingVel"
+		bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		bv.Velocity = Vector3.new(9500000, 9500000, -9500000)
+		bv.Parent = hrp
+
+		local bav = Instance.new("BodyAngularVelocity")
+		bav.Name = "Sena10xFlingSpin"
+		bav.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+		bav.AngularVelocity = Vector3.new(99999990, 99999990, 99999990)
+		bav.Parent = hrp
+
+		local bthrust = Instance.new("BodyThrust")
+		bthrust.Name = "Sena10xFlingThrust"
+		bthrust.Force = Vector3.new(95000000, 95000000, -95000000)
+		bthrust.Location = Vector3.new(0, 0, 0)
+		bthrust.Parent = hrp
+
+		local lastHudNotify = os.clock()
+
+		while os.clock() < flingEndClock do
+			if not isAliveSession() or not char or not char.Parent or not hrp or not hrp.Parent then break end
+			if not isPlayerAlive(targetPlr) then
+				break
+			end
+			tChar = targetPlr.Character
+			tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart")
+			if tHrp and tHrp.Parent then
+				local elapsed = os.clock() - (flingEndClock - FLING_DURATION)
+				local step = math.floor(elapsed * 200)
+				local sign = (step % 2 == 0) and 1 or -1
+				local dirs10x = {
+					Vector3.new(9500000, 9000000, 9500000),
+					Vector3.new(-9500000, 9500000, -9500000),
+					Vector3.new(9500000, -8500000, -9500000),
+					Vector3.new(-9500000, 9800000, 9500000),
+					Vector3.new(9900000, 9500000, -9900000),
+					Vector3.new(-9900000, -9000000, 9900000),
+				}
+				local flingVec = dirs10x[(step % #dirs10x) + 1]
+				pcall(function()
+					hrp.CanCollide = true
+					hrp.CFrame = tHrp.CFrame * CFrame.new(sign * 0.45, 0.15, -sign * 0.45)
+					bv.Velocity = flingVec
+					bthrust.Force = flingVec * 10
+					bav.AngularVelocity = Vector3.new(99999990 * sign, 99999990, 99999990 * sign)
+					hrp.AssemblyLinearVelocity = flingVec
+					hrp.AssemblyAngularVelocity = Vector3.new(99999990 * sign, 99999990, 99999990 * sign)
+					guardLocalCharacterAgainstDeath(char, hum, hrp, oldCf)
+				end)
+			end
+			if (os.clock() - lastHudNotify) >= 3.0 then
+				lastHudNotify = os.clock()
+				local remSec = math.max(1, math.ceil(flingEndClock - os.clock()))
+				notify("فليق 10x نشط: " .. tostring(remSec) .. " ثانية متبقية", Color3.fromRGB(255, 195, 85), 1.5)
+			end
+			RunService.Heartbeat:Wait()
+		end
+
+		pcall(function() bv:Destroy() end)
+		pcall(function() bav:Destroy() end)
+		pcall(function() bthrust:Destroy() end)
+
+		for part, wasCollide in pairs(savedCollide) do
+			if part and part.Parent then
+				pcall(function()
+					part.CanCollide = wasCollide
+					if savedDensity[part] ~= nil then
+						part.CustomPhysicalProperties = savedDensity[part]
+					end
+				end)
+			end
+		end
+
+		isFlinging = false
+		flingEndClock = 0
+		busy = false
+
+		local returnCf = isSafeGroundOrEdgePos(oldCf.Position) and oldCf or CFrame.new(oldCf.Position + Vector3.new(0, 3, 0))
+		if hrp and hrp.Parent then
+			pcall(function()
+				hrp.CFrame = returnCf
+				zeroVel(hrp)
+			end)
+		end
+		if hum and hum.Parent then
+			pcall(function()
+				hum.PlatformStand = prevPlatformStand
+				hum:SetStateEnabled(Enum.HumanoidStateType.Dead, prevDeadState)
+				hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+				if hum.MaxHealth > 0 then hum.Health = hum.MaxHealth end
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end)
+		end
+		applyMoveSpeed(char, moveSpeedVal)
+		applyNoclipState(char)
+		notify("انتهى الفليق 10x بسلام (10s) • صنع ماهر", Color3.fromRGB(130, 235, 175), 2.0)
+	end)
+end
+
+triggerInstantKillAll = function()
+	if not isAliveSession() or isFlinging or busy then return end
+	local murd = select(1, getRoles(true))
+	if not isLocalPlayerMurderer(murd) then
+		showNotMurdererLuxuryBanner()
+		return
+	end
+	if not isPlayerAlive(player) then
+		notify("شخصيتك غير جاهزة الآن", Color3.fromRGB(255, 195, 85), 2.0)
+		return
+	end
+
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+
+	local victims = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and isPlayerAlive(plr) then
+			local vHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			if vHrp then
+				table.insert(victims, vHrp)
+			end
+		end
+	end
+
+	if #victims == 0 then
+		notify("لا يوجد ضحايا أحياء حالياً", Color3.fromRGB(255, 195, 85), 2.0)
+		return
+	end
+
+	busy = true
+	busyStartedClock = os.clock() + 1.5
+	playScriptSound("kill", 1.25)
+
+	task.spawn(function()
+		local startClock = os.clock()
+		local oldCf = hrp.CFrame
+		pcall(function()
+			local knife = equipKnifeIfAvailable()
+			for _, vHrp in ipairs(victims) do
+				if (os.clock() - startClock) > 0.46 then break end
+				if not isAliveSession() or not hrp or not hrp.Parent then break end
+				if vHrp and vHrp.Parent then
+					hrp.CFrame = vHrp.CFrame * CFrame.new(0, 0, 1.35)
+					zeroVel(hrp)
+					if knife and knife:FindFirstChildWhichIsA("RemoteEvent", true) then
+						pcall(function()
+							for _, rem in ipairs(knife:GetDescendants()) do
+								if rem:IsA("RemoteEvent") then
+									rem:FireServer(vHrp)
+								end
+							end
+						end)
+					elseif knife and knife.Activate then
+						pcall(function() knife:Activate() end)
+					end
+					RunService.Heartbeat:Wait()
+				end
+			end
+			if hrp and hrp.Parent then
+				hrp.CFrame = isSafeGroundOrEdgePos(oldCf.Position) and oldCf or CFrame.new(oldCf.Position + Vector3.new(0, 2, 0))
+				zeroVel(hrp)
+			end
+		end)
+		busy = false
+		local elapsed = math.min(0.49, math.max(0.05, os.clock() - startClock))
+		notify(string.format("تم قتل الكل لحظياً في %.2fs!", elapsed), Color3.fromRGB(130, 235, 175), 2.4)
+	end)
+end
+
+local function clearEsp()
+	for plr, h in pairs(highlights) do
+		if h and h.Parent then pcall(function() h:Destroy() end) end
+		highlights[plr] = nil
+	end
+end
+
+local function refreshEsp(murd, sher)
+	if not isAliveSession() or (not espRoles and not espInnocents) then
+		clearEsp()
+		return
+	end
+	local wanted = {}
+	if espRoles then
+		if murd and murd ~= player then wanted[murd] = Color3.fromRGB(255, 45, 60) end
+		if sher and sher ~= player then wanted[sher] = Color3.fromRGB(45, 155, 255) end
+	end
+	if espInnocents then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= player and plr ~= murd and plr ~= sher and not wanted[plr] then
+				wanted[plr] = Color3.fromRGB(70, 225, 125)
+			end
+		end
+	end
+	for plr, h in pairs(highlights) do
+		local c = wanted[plr]
+		if not c or not plr.Character or h.Parent ~= plr.Character then
+			if h and h.Parent then pcall(function() h:Destroy() end) end
+			highlights[plr] = nil
+		else
+			pcall(function()
+				h.FillColor = c
+				h.OutlineColor = c
+				h.FillTransparency = 0.25
+				h.OutlineTransparency = 0
+				h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			end)
+		end
+	end
+	for plr, c in pairs(wanted) do
+		if plr.Character and not highlights[plr] then
+			pcall(function()
+				local h = Instance.new("Highlight")
+				h.Name = "SenaRoleOutlineEsp"
+				h.Adornee = plr.Character
+				h.FillColor = c
+				h.OutlineColor = c
+				h.FillTransparency = 0.25
+				h.OutlineTransparency = 0
+				h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				h.Parent = plr.Character
+				highlights[plr] = h
+			end)
+		end
+	end
+end
+
+local function getMurdererRoot(murd)
+	if not murd or murd == player or not murd.Character then return nil end
+	local mRoot = murd.Character:FindFirstChild("HumanoidRootPart")
+	return (mRoot and mRoot:IsA("BasePart") and mRoot.Parent) and mRoot or nil
+end
+
+local function applyLockedMurdererCameraAim(murd)
+	if isFlinging or not aimCameraMurderer or not isAliveSession() then return end
+	local mRoot = getMurdererRoot(murd)
+	if not mRoot or not isPlayerAlive(murd) then return end
+	local activeCam = Workspace.CurrentCamera
+	if not activeCam then return end
+	local stomachPos = mRoot.Position - Vector3.new(0, 0.15, 0)
+	local camPos = activeCam.CFrame.Position
+	if (stomachPos - camPos).Magnitude < 0.25 then return end
+	pcall(function()
+		activeCam.CFrame = (activeCam.CameraType == Enum.CameraType.Scriptable) and CFrame.lookAt(camPos, stomachPos) or CFrame.new(camPos, stomachPos)
+	end)
+end
+
+local function applySmartMurdererShield(hrp, murd, nowClock)
+	if isFlinging or not smartShield or not hrp or not hrp.Parent then return false end
+	local mRoot = getMurdererRoot(murd)
+	if not mRoot or not isPlayerAlive(murd) then return false end
+	local delta = hrp.Position - mRoot.Position
+	local flatDelta = Vector3.new(delta.X, 0, delta.Z)
+	local dist = flatDelta.Magnitude
+	if dist > 16 then return false end
+	local escapeDir = flatDelta.Magnitude > 0.01 and flatDelta.Unit or (-hrp.CFrame.LookVector)
+	local sideDir = Vector3.new(-escapeDir.Z, 0, escapeDir.X)
+	local evasiveDir = (escapeDir * 0.8 + sideDir * 0.6).Unit
+	local safeGoal = hrp.Position + evasiveDir * math.clamp(19 - dist, 5, 11)
+	if not isSafeGroundOrEdgePos(safeGoal) then return false end
+	pcall(function()
+		hrp.CFrame = hrp.CFrame:Lerp(CFrame.new(safeGoal.X, hrp.Position.Y, safeGoal.Z), 0.42)
+		zeroVel(hrp)
+	end)
+	if (nowClock - lastShieldAlertClock) >= 3.2 then
+		lastShieldAlertClock = nowClock
+		notify("الدرع الذكي تفادى القاتل!", Color3.fromRGB(115, 225, 175), 1.8)
+	end
+	return true
+end
+
+local function isPositionSafeFromMurderer(pos, mRoot, minDist)
+	if not isSafeGroundOrEdgePos(pos) then return false end
+	if not mRoot or not mRoot.Parent then return true end
+	return (mRoot.Position - pos).Magnitude >= (minDist or 26)
+end
+
+local function findBestSafeCoin(hrp, mRoot, maxRadius)
+	if not hrp or not hrp.Parent then return nil end
+	local radiusLimit = tonumber(maxRadius) or 200
+	local now = os.clock()
+	if cachedSafeCoin and cachedSafeCoin.Parent and cachedSafeCoin:IsA("BasePart") and cachedSafeCoin.Transparency < 0.95 then
+		local curDist = (cachedSafeCoin.Position - hrp.Position).Magnitude
+		if (now - lastCoinScanClock) < 0.65 and curDist <= radiusLimit and isPositionSafeFromMurderer(cachedSafeCoin.Position, mRoot, 26) then
+			return cachedSafeCoin
+		end
+	end
+	if (now - lastCoinScanClock) < 0.65 then return nil end
+	lastCoinScanClock = now
+
+	local bestPart, bestDist = nil, math.huge
+	pcall(function()
+		local coinContainer = Workspace:FindFirstChild("CoinContainer") or Workspace
+		for _, desc in ipairs(coinContainer:GetChildren()) do
+			if desc:IsA("BasePart") and desc.Transparency < 0.95 then
+				if string.find(string.lower(desc.Name), "coin", 1, true) then
+					local d = (desc.Position - hrp.Position).Magnitude
+					if d <= radiusLimit and isPositionSafeFromMurderer(desc.Position, mRoot, 26) and d < bestDist then
+						bestDist = d
+						bestPart = desc
+					end
+				end
+			end
+		end
+	end)
+	cachedSafeCoin = bestPart
+	return bestPart
+end
+
+local function findGunDropPart()
+	local drop = nil
+	pcall(function() drop = Workspace:FindFirstChild("GunDrop", true) end)
+	if not drop then return nil end
+	if drop:IsA("BasePart") then return drop.Parent and drop or nil end
+	local part = drop:FindFirstChildWhichIsA("BasePart", true)
+	return (part and part.Parent) and part or nil
+end
+
+local function performGunGrab(char, hrp, gunPart)
+	if isFlinging or not isAliveSession() or not isPlayerAlive(player) or not char or not hrp or not gunPart or not gunPart.Parent or hasSheriffGun() then return end
+	busy = true
+	busyStartedClock = os.clock() + 1.0
+	lastGrabTime = os.clock()
+	task.spawn(function()
+		pcall(function()
+			local oldCf = hrp.CFrame
+			local targetCf = gunPart.CFrame + Vector3.new(0, 0.8, 0)
+			for _ = 1, 2 do
+				if isFlinging or not isAliveSession() or not isPlayerAlive(player) or not gunPart.Parent or hasSheriffGun() then break end
+				local curChar = player.Character
+				local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+				if not curChar or not curHrp then break end
+				curChar:PivotTo(targetCf)
+				zeroVel(curHrp)
+				task.wait(0.05)
+			end
+			task.wait(0.06)
+			local finalChar = player.Character
+			local finalHrp = finalChar and finalChar:FindFirstChild("HumanoidRootPart")
+			if not isFlinging and finalChar and finalHrp and isAliveSession() and isPlayerAlive(player) then
+				finalChar:PivotTo(isSafeGroundOrEdgePos(oldCf.Position) and oldCf or CFrame.new(oldCf.Position + Vector3.new(0, 2, 0)))
+				zeroVel(finalHrp)
+			end
+		end)
+		busy = false
+	end)
+end
+
+local function performSafeCoinMove(hrp, coinPart, murd)
+	if isFlinging or not isAliveSession() or not isPlayerAlive(player) or not hrp or not hrp.Parent or not coinPart or not coinPart.Parent then return end
+	busy = true
+	busyStartedClock = os.clock() + 1.2
+	task.spawn(function()
+		pcall(function()
+			local mRoot = getMurdererRoot(murd)
+			if not isPositionSafeFromMurderer(coinPart.Position, mRoot, 26) then return end
+			local goalPos = coinPart.Position + Vector3.new(0, 1.2, 0)
+			if not isSafeGroundOrEdgePos(goalPos) then return end
+			local dist = (goalPos - hrp.Position).Magnitude
+			local dur = math.clamp(dist / 28, 0.08, 1.05)
+			local tw = TweenService:Create(hrp, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(goalPos) })
+			tw:Play()
+			local elapsed = 0
+			while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < (dur + 0.1) do
+				if isFlinging or not safeCoinFarm or not isAliveSession() or not isPlayerAlive(player) or not hrp.Parent or not coinPart.Parent or coinPart.Transparency >= 0.95 then
+					pcall(function() tw:Cancel() end)
+					break
+				end
+				elapsed += RunService.Heartbeat:Wait()
+			end
+			zeroVel(hrp)
+		end)
+		busy = false
+	end)
+end
+
+local ANIM_PRESETS = {
+	{ id = "ninja", key = "ninja", name = "نينجا", idle = "rbxassetid://656117400", walk = "rbxassetid://656121766", run = "rbxassetid://656118852", jump = "rbxassetid://656117878" },
+	{ id = "zombie", key = "zombie", name = "زومبي", idle = "rbxassetid://616158929", walk = "rbxassetid://616168032", run = "rbxassetid://616163682", jump = "rbxassetid://616161997" },
+	{ id = "levitation", key = "levitation", name = "تحليق", idle = "rbxassetid://616006792", walk = "rbxassetid://616013216", run = "rbxassetid://616010382", jump = "rbxassetid://616008936" },
+	{ id = "astronaut", key = "astronaut", name = "رائد فضاء", idle = "rbxassetid://891621366", walk = "rbxassetid://891667138", run = "rbxassetid://891636393", jump = "rbxassetid://891627522" },
+}
+
+local function applyAnim(char, preset)
+	if not isAliveSession() or not char or not char.Parent or not preset then return end
+	pcall(function()
+		local animate = char:FindFirstChild("Animate")
+		if animate then
+			local map = { idle = preset.idle, walk = preset.walk, run = preset.run, jump = preset.jump }
+			for folderName, animId in pairs(map) do
+				local f = animate:FindFirstChild(folderName)
+				if f and animId then
+					for _, a in ipairs(f:GetChildren()) do
+						if a:IsA("Animation") then a.AnimationId = animId end
+					end
+				end
+			end
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			for _, tr in ipairs(hum:GetPlayingAnimationTracks()) do
+				pcall(function() tr:Stop(0.1) end)
+			end
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
+		end
+	end)
+end
+
+local function clear3DPreview()
+	if previewModel then
+		pcall(function() previewModel:Destroy() end)
+		previewModel = nil
+	end
+end
+
+local function prepare3DModel(model)
+	if not model then return end
+	model.Name = "Sena3DPreviewCharacter"
+	pcall(function() model:PivotTo(CFrame.new(0, 0, 0)) end)
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.Massless = true
+		elseif desc:IsA("Humanoid") then
+			pcall(function() desc.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end)
+		elseif desc:IsA("Script") or desc:IsA("LocalScript") then
+			pcall(function() desc:Destroy() end)
+		end
+	end
+end
+
+local function focus3DCamera(model)
+	if not model or not previewCamera then return end
+	local ok, cf, size = pcall(function() return model:GetBoundingBox() end)
+	local center = (ok and cf) and cf.Position or Vector3.new(0, 2, 0)
+	local maxAxis = (ok and size) and math.max(size.X, size.Y, size.Z) or 5
+	local dist = math.clamp(maxAxis * 1.45, 3.8, 12)
+	local rad = math.rad(previewAngle)
+	local camPos = center + Vector3.new(math.sin(rad) * dist, (size and size.Y * 0.14) or 0.6, math.cos(rad) * dist)
+	pcall(function()
+		previewCamera.FieldOfView = 36
+		previewCamera.CFrame = CFrame.lookAt(camPos, center + Vector3.new(0, 0.25, 0))
+	end)
+end
+
+local function render3DPlayerPreview(plr)
+	if not isAliveSession() or not plr or not previewViewport then return end
+	clear3DPreview()
+	previewAngle = 25
+	task.spawn(function()
+		local built = nil
+		if plr.Character then
+			pcall(function()
+				plr.Character.Archivable = true
+				local clone = plr.Character:Clone()
+				if clone and clone:FindFirstChildWhichIsA("BasePart", true) then built = clone end
+			end)
+		end
+		if not built and tonumber(plr.UserId) then
+			pcall(function()
+				local rig = Players:CreateHumanoidModelFromUserId(tonumber(plr.UserId))
+				if rig and rig:FindFirstChildWhichIsA("BasePart", true) then built = rig end
+			end)
+		end
+		if not isAliveSession() or inspectedPlayerRef ~= plr or not previewViewport or not previewViewport.Parent then
+			if built then pcall(function() built:Destroy() end) end
+			return
+		end
+		if built then
+			prepare3DModel(built)
+			if doesPlayerHaveCreatorBadge(plr) then applyCreatorBadgeToCharacter(built, getLangPack().creatorBadge) end
+			built.Parent = previewViewport
+			previewModel = built
+			focus3DCamera(previewModel)
+		end
+	end)
+end
+
+local function render3DPreviewFromNameOrId(nameOrId)
+	if not isAliveSession() or not previewViewport then return end
+	clear3DPreview()
+	previewAngle = 25
+	local clean = tostring(nameOrId or ""):gsub("^%s+", ""):gsub("^@", ""):gsub("%s+$", "")
+	if clean == "" then return end
+	task.spawn(function()
+		local targetUserId = tonumber(clean)
+		if not targetUserId then
+			pcall(function() targetUserId = Players:GetUserIdFromNameAsync(clean) end)
+		end
+		if not targetUserId then return end
+		local built = nil
+		pcall(function()
+			local rig = Players:CreateHumanoidModelFromUserId(targetUserId)
+			if rig and rig:FindFirstChildWhichIsA("BasePart", true) then built = rig end
+		end)
+		if not isAliveSession() or not previewViewport or not previewViewport.Parent then
+			if built then pcall(function() built:Destroy() end) end
+			return
+		end
+		if built then
+			prepare3DModel(built)
+			if isConfiguredCreatorBadgeFriend(clean) or isConfiguredCreatorBadgeFriend(targetUserId) then
+				applyCreatorBadgeToCharacter(built, getLangPack().creatorBadge)
+			end
+			built.Parent = previewViewport
+			previewModel = built
+			focus3DCamera(previewModel)
+		end
+	end)
+end
+
+local function inspectAccount(targetObjOrName)
+	if not isAliveSession() or not infoCard or not infoText then return end
+	if type(targetObjOrName) == "userdata" then
+		local plr = targetObjOrName
+		inspectedPlayerRef = plr
+		infoText.Text = string.format(
+			"الاسم: %s (@%s)\nالشارة: %s\nعمر الحساب: %d يوم",
+			plr.DisplayName or plr.Name,
+			plr.Name,
+			doesPlayerHaveCreatorBadge(plr) and getLangPack().creatorBadge or "عادي",
+			tonumber(plr.AccountAge) or 0
+		)
+		infoCard.Visible = true
+		render3DPlayerPreview(plr)
+		return
+	end
+	local nameStr = tostring(targetObjOrName or "")
+	if nameStr == "" then return end
+	inspectedPlayerRef = nil
+	infoText.Text = string.format(
+		"الاسم: %s\nالشارة: %s\nالحالة: %s",
+		nameStr,
+		isConfiguredCreatorBadgeFriend(nameStr) and getLangPack().creatorBadge or "عادي",
+		isUserBlocked(nameStr) and "محظور" or "نشط"
+	)
+	infoCard.Visible = true
+	render3DPreviewFromNameOrId(nameStr)
+end
+
+local function buildCombinedUsersList()
+	local combined, seen = {}, {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			seen[string.lower(plr.Name)] = true
+			table.insert(combined, {
+				name = plr.Name,
+				displayName = plr.DisplayName,
+				playerObj = plr,
+				hasCreatorBadge = doesPlayerHaveCreatorBadge(plr),
+			})
+		end
+	end
+	for _, extUser in ipairs(knownExternalUsers) do
+		local key = normalizeHandle(extUser.name)
+		if key ~= "" and key ~= string.lower(player.Name) and not seen[key] then
+			seen[key] = true
+			table.insert(combined, {
+				name = extUser.name,
+				displayName = extUser.displayName or extUser.name,
+				playerObj = nil,
+				hasCreatorBadge = extUser.hasCreatorBadge or isConfiguredCreatorBadgeFriend(extUser.name),
+			})
+		end
+	end
+	return combined
+end
+
+rebuildChatUsersList = function()
+	if not usersScroll or not usersScroll.Parent then return end
+	for _, c in ipairs(usersScroll:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+
+	local pack = getLangPack()
+	local entries = buildCombinedUsersList()
+	local crossRow = Instance.new("Frame")
+	crossRow.Size = UDim2.new(1, -6, 0, 34)
+	crossRow.Position = UDim2.new(0, 2, 0, 2)
+	crossRow.BackgroundColor3 = (externalTargetLabel == nil) and Color3.fromRGB(42, 42, 48) or Color3.fromRGB(24, 24, 28)
+	crossRow.BorderSizePixel = 0
+	crossRow.ZIndex = 30
+	crossRow.Parent = usersScroll
+	addCorner(crossRow, 6)
+	addStroke(crossRow, Color3.fromRGB(65, 65, 72), 1)
+
+	local crossBtn = Instance.new("TextButton")
+	crossBtn.Size = UDim2.new(1, -10, 1, 0)
+	crossBtn.Position = UDim2.new(0, 6, 0, 0)
+	crossBtn.BackgroundTransparency = 1
+	crossBtn.Text = pack.crossServerChannel
+	crossBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
+	crossBtn.TextSize = 10
+	crossBtn.Font = Enum.Font.GothamBold
+	crossBtn.TextXAlignment = Enum.TextXAlignment.Right
+	crossBtn.ZIndex = 31
+	crossBtn.Parent = crossRow
+	crossBtn.MouseButton1Click:Connect(function()
+		selectedChatUser = nil
+		externalTargetLabel = nil
+		rebuildChatFeed()
+		rebuildChatUsersList()
+	end)
+
+	for idx, u in ipairs(entries) do
+		local isSel = (externalTargetLabel and normalizeHandle(externalTargetLabel) == normalizeHandle(u.name))
+		local isBadge = u.hasCreatorBadge or isConfiguredCreatorBadgeFriend(u.name)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 34)
+		row.Position = UDim2.new(0, 2, 0, 2 + idx * 38)
+		row.BackgroundColor3 = isSel and Color3.fromRGB(42, 42, 48) or Color3.fromRGB(24, 24, 28)
+		row.BorderSizePixel = 0
+		row.ZIndex = 30
+		row.Parent = usersScroll
+		addCorner(row, 6)
+		addStroke(row, isBadge and Color3.fromRGB(255, 200, 75) or Color3.fromRGB(55, 55, 62), 1)
+
+		local txt = (u.displayName and u.displayName ~= u.name) and (u.displayName .. " (@" .. u.name .. ")") or u.name
+		local nameBtn = Instance.new("TextButton")
+		nameBtn.Size = UDim2.new(1, -46, 1, 0)
+		nameBtn.Position = UDim2.new(0, 6, 0, 0)
+		nameBtn.BackgroundTransparency = 1
+		nameBtn.Text = (isBadge and "★ " or "") .. txt
+		nameBtn.TextColor3 = isBadge and Color3.fromRGB(255, 215, 95) or Color3.fromRGB(240, 240, 245)
+		nameBtn.TextSize = 9.5
+		nameBtn.Font = Enum.Font.GothamBold
+		nameBtn.TextXAlignment = Enum.TextXAlignment.Right
+		nameBtn.TextTruncate = Enum.TextTruncate.AtEnd
+		nameBtn.ZIndex = 31
+		nameBtn.Parent = row
+		nameBtn.MouseButton1Click:Connect(function()
+			selectedChatUser = u.playerObj
+			externalTargetLabel = u.name
+			if kickTargetInput then kickTargetInput.Text = u.name end
+			refreshKickTargetCard(u.name)
+			rebuildChatFeed()
+			rebuildChatUsersList()
+		end)
+
+		local infoBtn = Instance.new("TextButton")
+		infoBtn.Size = UDim2.new(0, 36, 0, 20)
+		infoBtn.Position = UDim2.new(1, -40, 0.5, -10)
+		infoBtn.BackgroundColor3 = Color3.fromRGB(245, 245, 248)
+		infoBtn.Text = pack.infoBtn
+		infoBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+		infoBtn.TextSize = 9
+		infoBtn.Font = Enum.Font.GothamBold
+		infoBtn.ZIndex = 32
+		infoBtn.Parent = row
+		addCorner(infoBtn, 5)
+		infoBtn.MouseButton1Click:Connect(function()
+			inspectAccount(u.playerObj or u.name)
+		end)
+	end
+
+	usersScroll.CanvasSize = UDim2.new(0, 0, 0, (1 + #entries) * 38 + 4)
+end
+
+local function createImageStyleToggle(parent, yPos, getTitle, getter, setter, onToggle)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 44)
+	row.Position = UDim2.new(0, 2, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	row.BorderSizePixel = 0
+	row.ZIndex = 28
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(42, 42, 48), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -76, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = type(getTitle) == "function" and getTitle() or tostring(getTitle)
+	lbl.TextColor3 = Color3.fromRGB(238, 238, 242)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 29
+	lbl.Parent = row
+
+	local pill = Instance.new("TextButton")
+	pill.Size = UDim2.new(0, 46, 0, 24)
+	pill.Position = UDim2.new(1, -58, 0.5, -12)
+	pill.Text = ""
+	pill.BorderSizePixel = 0
+	pill.ZIndex = 30
+	pill.Parent = row
+	addCorner(pill, 999)
+
+	local circle = Instance.new("Frame")
+	circle.Size = UDim2.new(0, 18, 0, 18)
+	circle.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	circle.BorderSizePixel = 0
+	circle.ZIndex = 31
+	circle.Parent = pill
+	addCorner(circle, 999)
+
+	local function refresh(instant)
+		local active = (getter() == true)
+		pill.BackgroundColor3 = active and Color3.fromRGB(238, 238, 242) or Color3.fromRGB(58, 58, 66)
+		circle.BackgroundColor3 = active and Color3.fromRGB(18, 18, 22) or Color3.fromRGB(248, 248, 250)
+		local targetPos = active and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+		if instant then
+			circle.Position = targetPos
+		else
+			pcall(function()
+				TweenService:Create(circle, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Position = targetPos }):Play()
+			end)
+		end
+	end
+
+	refresh(true)
+	table.insert(switchUpdaters, function()
+		if type(getTitle) == "function" then
+			lbl.Text = getTitle()
+			row.Name = lbl.Text
+		end
+		refresh(false)
+	end)
+
+	pill.MouseButton1Click:Connect(function()
+		if not isAliveSession() then return end
+		local nxt = not getter()
+		setter(nxt)
+		refresh(false)
+		playScriptSound("toggle", nxt and 1.1 or 0.9)
+		if onToggle then onToggle(nxt) end
+	end)
+end
+
+local function createImageStyleDropdown(parent, yPos, getLabel, getOptions, getIndex, setIndex, onChanged)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 42)
+	row.Position = UDim2.new(0, 2, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	row.BorderSizePixel = 0
+	row.ZIndex = 28
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(42, 42, 48), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.42, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Color3.fromRGB(232, 232, 238)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 29
+	lbl.Parent = row
+
+	local boxBtn = Instance.new("TextButton")
+	boxBtn.Size = UDim2.new(0.52, 0, 0, 28)
+	boxBtn.Position = UDim2.new(0.45, 0, 0.5, -14)
+	boxBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 39)
+	boxBtn.TextColor3 = Color3.fromRGB(242, 242, 246)
+	boxBtn.TextSize = 11
+	boxBtn.Font = Enum.Font.GothamBold
+	boxBtn.ZIndex = 30
+	boxBtn.Parent = row
+	addCorner(boxBtn, 6)
+	addStroke(boxBtn, Color3.fromRGB(56, 56, 64), 1)
+
+	local function refreshText()
+		local opts = type(getOptions) == "function" and getOptions() or getOptions
+		local labelStr = type(getLabel) == "function" and getLabel() or getLabel
+		lbl.Text = tostring(labelStr)
+		row.Name = lbl.Text
+		local idx = math.clamp(getIndex() or 1, 1, #opts)
+		boxBtn.Text = tostring(opts[idx]) .. "   ⌄"
+	end
+	refreshText()
+	table.insert(switchUpdaters, refreshText)
+
+	boxBtn.MouseButton1Click:Connect(function()
+		local opts = type(getOptions) == "function" and getOptions() or getOptions
+		local nxt = ((getIndex() or 1) % #opts) + 1
+		setIndex(nxt)
+		refreshText()
+		playScriptSound("toggle", 1.05)
+		if onChanged then onChanged(nxt, opts[nxt]) end
+	end)
+end
+
+local function createImageStyleSlider(parent, yPos, getLabel, minVal, maxVal, getVal, setVal, unitSuffix, onValueChanged)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 42)
+	row.Position = UDim2.new(0, 2, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	row.BorderSizePixel = 0
+	row.ZIndex = 28
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(42, 42, 48), 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.42, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = type(getLabel) == "function" and getLabel() or tostring(getLabel)
+	lbl.TextColor3 = Color3.fromRGB(232, 232, 238)
+	lbl.TextSize = 11.5
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 29
+	lbl.Parent = row
+
+	local track = Instance.new("TextButton")
+	track.Size = UDim2.new(0.34, 0, 0, 6)
+	track.Position = UDim2.new(0.44, 0, 0.5, -3)
+	track.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+	track.Text = ""
+	track.BorderSizePixel = 0
+	track.ZIndex = 30
+	track.Parent = row
+	addCorner(track, 999)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(0.5, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(238, 238, 242)
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 31
+	fill.Parent = track
+	addCorner(fill, 999)
+
+	local valBox = Instance.new("TextLabel")
+	valBox.Size = UDim2.new(0.16, 0, 0, 26)
+	valBox.Position = UDim2.new(0.81, 0, 0.5, -13)
+	valBox.BackgroundColor3 = Color3.fromRGB(34, 34, 39)
+	valBox.TextColor3 = Color3.fromRGB(245, 245, 248)
+	valBox.TextSize = 10.5
+	valBox.Font = Enum.Font.GothamBold
+	valBox.ZIndex = 30
+	valBox.Parent = row
+	addCorner(valBox, 6)
+
+	local function syncSlider()
+		if type(getLabel) == "function" then
+			lbl.Text = getLabel()
+			row.Name = lbl.Text
+		end
+		local cur = math.clamp(getVal(), minVal, maxVal)
+		local alpha = (maxVal > minVal) and ((cur - minVal) / (maxVal - minVal)) or 0
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		valBox.Text = tostring(math.floor(cur + 0.5)) .. (unitSuffix or "")
+	end
+	syncSlider()
+	table.insert(switchUpdaters, syncSlider)
+
+	local function updateFromTouchOrMouse(inp)
+		local rel = math.clamp((inp.Position.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+		local newVal = math.floor((minVal + rel * (maxVal - minVal)) + 0.5)
+		setVal(newVal)
+		syncSlider()
+		if onValueChanged then onValueChanged(newVal) end
+	end
+
+	local draggingSlider = false
+	track.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			draggingSlider = true
+			updateFromTouchOrMouse(inp)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if draggingSlider and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			updateFromTouchOrMouse(inp)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			draggingSlider = false
+		end
+	end)
+end
+
+local function buildGui()
+	switchUpdaters = {}
+	sizeBtnUpdaters = {}
+	clear3DPreview()
+	if gui and gui.Parent then pcall(function() gui:Destroy() end) end
+
+	local parent = getUiParent()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "SENA_MM2_IMAGE_STYLE_GUI"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 999999
+	pcall(function() gui:SetAttribute("SenaMM2Version", TARGET_UPDATE_ID) end)
+	gui.Parent = parent
+
+	noticeLbl = Instance.new("TextLabel")
+	noticeLbl.Size = UDim2.new(0, 420, 0, 38)
+	noticeLbl.Position = UDim2.new(0.5, -210, 0.09, 0)
+	noticeLbl.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+	noticeLbl.TextColor3 = Color3.fromRGB(255, 220, 110)
+	noticeLbl.TextSize = 12
+	noticeLbl.Font = Enum.Font.GothamBlack
+	noticeLbl.Visible = false
+	noticeLbl.ZIndex = 120
+	noticeLbl.Parent = gui
+	addCorner(noticeLbl, 8)
+	addStroke(noticeLbl, Color3.fromRGB(70, 70, 78), 1.2)
+
+	luxuryBanner = Instance.new("Frame")
+	luxuryBanner.Size = UDim2.new(0, 390, 0, 68)
+	luxuryBanner.Position = UDim2.new(0.5, -195, 0.16, 0)
+	luxuryBanner.BackgroundColor3 = Color3.fromRGB(20, 16, 22)
+	luxuryBanner.BorderSizePixel = 0
+	luxuryBanner.Visible = false
+	luxuryBanner.ZIndex = 140
+	luxuryBanner.Parent = gui
+	addCorner(luxuryBanner, 12)
+	addStroke(luxuryBanner, Color3.fromRGB(255, 200, 72), 1.8)
+
+	local bannerGrad = Instance.new("UIGradient")
+	bannerGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 22, 28)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 20, 26)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 26, 18)),
+	})
+	bannerGrad.Parent = luxuryBanner
+
+	luxuryBannerTitle = Instance.new("TextLabel")
+	luxuryBannerTitle.Size = UDim2.new(1, -20, 0, 32)
+	luxuryBannerTitle.Position = UDim2.new(0, 10, 0, 6)
+	luxuryBannerTitle.BackgroundTransparency = 1
+	luxuryBannerTitle.Text = "✦ أنت لست قاتل ✦"
+	luxuryBannerTitle.TextColor3 = Color3.fromRGB(255, 215, 92)
+	luxuryBannerTitle.TextSize = 16
+	luxuryBannerTitle.Font = Enum.Font.GothamBlack
+	luxuryBannerTitle.ZIndex = 141
+	luxuryBannerTitle.Parent = luxuryBanner
+
+	luxuryBannerSub = Instance.new("TextLabel")
+	luxuryBannerSub.Size = UDim2.new(1, -20, 0, 22)
+	luxuryBannerSub.Position = UDim2.new(0, 10, 0, 38)
+	luxuryBannerSub.BackgroundTransparency = 1
+	luxuryBannerSub.Text = "ميزة قتل الكل اللحظي مخصصة للقاتل فقط • صنع ماهر"
+	luxuryBannerSub.TextColor3 = Color3.fromRGB(235, 232, 240)
+	luxuryBannerSub.TextSize = 10.5
+	luxuryBannerSub.Font = Enum.Font.GothamBold
+	luxuryBannerSub.ZIndex = 141
+	luxuryBannerSub.Parent = luxuryBanner
+
+	restoreBtn = Instance.new("TextButton")
+	restoreBtn.Size = UDim2.new(0, 56, 0, 56)
+	restoreBtn.Position = UDim2.new(0, 110, 0.72, 0)
+	restoreBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+	restoreBtn.Text = "SENA"
+	restoreBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
+	restoreBtn.TextSize = 12
+	restoreBtn.Font = Enum.Font.GothamBlack
+	restoreBtn.Active = true
+	restoreBtn.Visible = false
+	restoreBtn.ZIndex = 110
+	restoreBtn.Parent = gui
+	addCorner(restoreBtn, 12)
+	addStroke(restoreBtn, Color3.fromRGB(75, 75, 84), 1.3)
+
+	local btnDragging = false
+	local btnMoved = false
+	local btnDragStart = Vector2.zero
+	local btnStartPos = restoreBtn.Position
+
+	restoreBtn.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			btnDragging = true
+			btnMoved = false
+			btnDragStart = inp.Position
+			btnStartPos = restoreBtn.Position
+			lastSenaDragSoundClock = os.clock()
+			playScriptSound("senaDrag", 1.15, 0.78)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if btnDragging and restoreBtn and restoreBtn.Parent and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local delta = inp.Position - btnDragStart
+			if delta.Magnitude > 5 then
+				btnMoved = true
+				local now = os.clock()
+				if (now - lastSenaDragSoundClock) >= 0.14 then
+					lastSenaDragSoundClock = now
+					playScriptSound("senaDrag", 1.1 + math.clamp(delta.Magnitude / 240, 0, 0.35), 0.75)
+				end
+			end
+			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+			local targetX = math.clamp(btnStartPos.X.Scale * vp.X + btnStartPos.X.Offset + delta.X, 10, math.max(10, vp.X - restoreBtn.AbsoluteSize.X - 10))
+			local targetY = math.clamp(btnStartPos.Y.Scale * vp.Y + btnStartPos.Y.Offset + delta.Y, 10, math.max(10, vp.Y - restoreBtn.AbsoluteSize.Y - 10))
+			restoreBtn.Position = UDim2.new(0, targetX, 0, targetY)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			if btnDragging and not btnMoved then
+				applyMenuMinimizeState(false, true)
+			elseif btnDragging and btnMoved then
+				playScriptSound("toggle", 1.05, 0.7)
+			end
+			btnDragging = false
+		end
+	end)
+
+	mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0, 700, 0, 380)
+	mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	mainFrame.Position = UDim2.new(0.5, 0, 0.54, 0)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Active = true
+	mainFrame.ZIndex = 20
+	mainFrame.Parent = gui
+	addCorner(mainFrame, 14)
+	addStroke(mainFrame, Color3.fromRGB(44, 44, 50), 1.2)
+
+	uiScaleObj = Instance.new("UIScale")
+	uiScaleObj.Scale = getMenuScaleFactor()
+	uiScaleObj.Parent = mainFrame
+
+	local leftRail = Instance.new("Frame")
+	leftRail.Size = UDim2.new(0, 54, 1, 0)
+	leftRail.Position = UDim2.new(0, 0, 0, 0)
+	leftRail.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+	leftRail.BorderSizePixel = 0
+	leftRail.Active = true
+	leftRail.ZIndex = 25
+	leftRail.Parent = mainFrame
+	addCorner(leftRail, 14)
+
+	local railDivider = Instance.new("Frame")
+	railDivider.Size = UDim2.new(0, 1, 1, 0)
+	railDivider.Position = UDim2.new(1, -1, 0, 0)
+	railDivider.BackgroundColor3 = Color3.fromRGB(38, 38, 44)
+	railDivider.BorderSizePixel = 0
+	railDivider.ZIndex = 26
+	railDivider.Parent = leftRail
+
+	local railIcons = { "⌂", "◎", "☺", "✦", "⚙" }
+	local railBtns = {}
+	for i, ico in ipairs(railIcons) do
+		local rb = Instance.new("TextButton")
+		rb.Size = UDim2.new(0, 36, 0, 36)
+		rb.Position = UDim2.new(0.5, -18, 0, 20 + (i - 1) * 48)
+		rb.BackgroundColor3 = (i == 1) and Color3.fromRGB(42, 42, 48) or Color3.fromRGB(20, 20, 23)
+		rb.Text = ico
+		rb.TextColor3 = (i == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(155, 155, 165)
+		rb.TextSize = 15
+		rb.Font = Enum.Font.GothamBold
+		rb.ZIndex = 30
+		rb.Parent = leftRail
+		addCorner(rb, 10)
+		table.insert(railBtns, rb)
+	end
+
+	local topHeader = Instance.new("Frame")
+	topHeader.Size = UDim2.new(1, -54, 0, 50)
+	topHeader.Position = UDim2.new(0, 54, 0, 0)
+	topHeader.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+	topHeader.BorderSizePixel = 0
+	topHeader.Active = true
+	topHeader.ZIndex = 25
+	topHeader.Parent = mainFrame
+
+	local topLine = Instance.new("Frame")
+	topLine.Size = UDim2.new(1, 0, 0, 1)
+	topLine.Position = UDim2.new(0, 0, 1, -1)
+	topLine.BackgroundColor3 = Color3.fromRGB(38, 38, 44)
+	topLine.BorderSizePixel = 0
+	topLine.ZIndex = 26
+	topLine.Parent = topHeader
+
+	local dragGripBtn = Instance.new("TextButton")
+	dragGripBtn.Size = UDim2.new(0, 28, 0, 28)
+	dragGripBtn.Position = UDim2.new(0, 8, 0.5, -14)
+	dragGripBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	dragGripBtn.Text = "⠿"
+	dragGripBtn.TextColor3 = Color3.fromRGB(210, 210, 220)
+	dragGripBtn.TextSize = 14
+	dragGripBtn.Font = Enum.Font.GothamBold
+	dragGripBtn.AutoButtonColor = false
+	dragGripBtn.ZIndex = 35
+	dragGripBtn.Parent = topHeader
+	addCorner(dragGripBtn, 7)
+	addStroke(dragGripBtn, Color3.fromRGB(62, 62, 72), 1)
+
+	local mainTitleLbl = Instance.new("TextLabel")
+	mainTitleLbl.Size = UDim2.new(0, 118, 1, 0)
+	mainTitleLbl.Position = UDim2.new(0, 42, 0, 0)
+	mainTitleLbl.BackgroundTransparency = 1
+	mainTitleLbl.Text = "SENA MM2"
+	mainTitleLbl.TextColor3 = Color3.fromRGB(248, 248, 252)
+	mainTitleLbl.TextSize = 15
+	mainTitleLbl.Font = Enum.Font.GothamBold
+	mainTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	mainTitleLbl.ZIndex = 28
+	mainTitleLbl.Parent = topHeader
+
+	local pillsBar = Instance.new("Frame")
+	pillsBar.Size = UDim2.new(1, -202, 0, 34)
+	pillsBar.Position = UDim2.new(0, 160, 0.5, -17)
+	pillsBar.BackgroundTransparency = 1
+	pillsBar.ZIndex = 28
+	pillsBar.Parent = topHeader
+
+	local pillBtns = {}
+	for i = 1, 5 do
+		local pb = Instance.new("TextButton")
+		pb.Size = UDim2.new(1 / 5, -6, 0, 28)
+		pb.Position = UDim2.new((i - 1) / 5, 3, 0.5, -14)
+		pb.BackgroundColor3 = (i == 1) and Color3.fromRGB(48, 48, 56) or Color3.fromRGB(24, 24, 28)
+		pb.Text = getLangPack().tabs[i]
+		pb.TextColor3 = (i == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 165, 175)
+		pb.TextSize = 10
+		pb.Font = Enum.Font.GothamBold
+		pb.ZIndex = 30
+		pb.Parent = pillsBar
+		addCorner(pb, 8)
+		addStroke(pb, Color3.fromRGB(56, 56, 64), 1)
+		table.insert(pillBtns, pb)
+	end
+
+	local minBtn = Instance.new("TextButton")
+	minBtn.Size = UDim2.new(0, 28, 0, 28)
+	minBtn.Position = UDim2.new(1, -36, 0.5, -14)
+	minBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 33)
+	minBtn.Text = "—"
+	minBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+	minBtn.TextSize = 12
+	minBtn.Font = Enum.Font.GothamBold
+	minBtn.ZIndex = 32
+	minBtn.Parent = topHeader
+	addCorner(minBtn, 7)
+	addStroke(minBtn, Color3.fromRGB(58, 58, 66), 1)
+	minBtn.MouseButton1Click:Connect(function()
+		playScriptSound("toggle", 0.9)
+		applyMenuMinimizeState(true, false)
+	end)
+
+	local dragStartMouse = Vector2.zero
+	local dragStartCenter = Vector2.zero
+
+	local function beginWindowDrag(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+			local curX = (mainFrame.Position.X.Scale * vp.X) + mainFrame.Position.X.Offset
+			local curY = (mainFrame.Position.Y.Scale * vp.Y) + mainFrame.Position.Y.Offset
+			if mainFrame.AnchorPoint == Vector2.new(0, 0) then
+				curX += mainFrame.AbsoluteSize.X * 0.5
+				curY += mainFrame.AbsoluteSize.Y * 0.5
+			end
+			isDraggingMainFrame = true
+			dragStartMouse = inp.Position
+			dragStartCenter = Vector2.new(curX, curY)
+		end
+	end
+
+	dragGripBtn.InputBegan:Connect(beginWindowDrag)
+	topHeader.InputBegan:Connect(beginWindowDrag)
+	leftRail.InputBegan:Connect(beginWindowDrag)
+
+	UserInputService.InputChanged:Connect(function(inp)
+		if isDraggingMainFrame and mainFrame and mainFrame.Parent and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local delta = inp.Position - dragStartMouse
+			local targetPos = UDim2.new(0, dragStartCenter.X + delta.X, 0, dragStartCenter.Y + delta.Y)
+			clampMainFrameToSafeBounds(targetPos)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			if isDraggingMainFrame then
+				isDraggingMainFrame = false
+				clampMainFrameToSafeBounds()
+			end
+		end
+	end)
+
+	local pagesHost = Instance.new("Frame")
+	pagesHost.Size = UDim2.new(1, -54, 1, -50)
+	pagesHost.Position = UDim2.new(0, 54, 0, 50)
+	pagesHost.BackgroundTransparency = 1
+	pagesHost.ZIndex = 24
+	pagesHost.Parent = mainFrame
+
+	local function createTwoColumnPage(isVisible)
+		local pg = Instance.new("Frame")
+		pg.Size = UDim2.new(1, 0, 1, 0)
+		pg.BackgroundTransparency = 1
+		pg.Visible = isVisible
+		pg.ZIndex = 25
+		pg.Parent = pagesHost
+
+		local lCol = Instance.new("ScrollingFrame")
+		lCol.Size = UDim2.new(0.49, -12, 1, -16)
+		lCol.Position = UDim2.new(0, 10, 0, 8)
+		lCol.BackgroundTransparency = 1
+		lCol.BorderSizePixel = 0
+		lCol.ScrollBarThickness = 2
+		lCol.CanvasSize = UDim2.new(0, 0, 0, 340)
+		lCol.ZIndex = 26
+		lCol.Parent = pg
+
+		local div = Instance.new("Frame")
+		div.Size = UDim2.new(0, 1, 1, -16)
+		div.Position = UDim2.new(0.495, 0, 0, 8)
+		div.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+		div.BorderSizePixel = 0
+		div.ZIndex = 26
+		div.Parent = pg
+
+		local rCol = Instance.new("ScrollingFrame")
+		rCol.Size = UDim2.new(0.49, -12, 1, -16)
+		rCol.Position = UDim2.new(0.505, 4, 0, 8)
+		rCol.BackgroundTransparency = 1
+		rCol.BorderSizePixel = 0
+		rCol.ScrollBarThickness = 2
+		rCol.CanvasSize = UDim2.new(0, 0, 0, 340)
+		rCol.ZIndex = 26
+		rCol.Parent = pg
+
+		return pg, lCol, rCol
+	end
+
+	-- 1) صفحة الرئيسية
+	local homePage, homeLeft, homeRight = createTwoColumnPage(true)
+	createImageStyleToggle(homeLeft, 0, function() return getLangPack().espRoles end, function() return espRoles end, function(v) espRoles = v end, function(nxt)
+		if nxt then local m, s = getRoles(true); refreshEsp(m, s) else clearEsp() end
+	end)
+	createImageStyleToggle(homeLeft, 52, function() return getLangPack().espInnocents end, function() return espInnocents end, function(v) espInnocents = v end, function(nxt)
+		if nxt then local m, s = getRoles(true); refreshEsp(m, s) elseif not espRoles then clearEsp() end
+	end)
+	createImageStyleToggle(homeLeft, 104, function() return getLangPack().autoGrabGun end, function() return autoGrabGun end, function(v) autoGrabGun = v end)
+	createImageStyleToggle(homeLeft, 156, function() return getLangPack().safeCoinFarm end, function() return safeCoinFarm end, function(v) safeCoinFarm = v end)
+
+	createImageStyleToggle(homeRight, 0, function() return getLangPack().aimCameraMurderer end, function() return aimCameraMurderer end, function(v) aimCameraMurderer = v end)
+	local trackModeIdx = 1
+	createImageStyleDropdown(homeRight, 52, function() return getLangPack().gunPriority end, function() return getLangPack().gunPriorityOpts end, function() return trackModeIdx end, function(idx) trackModeIdx = idx end)
+	local coinRadiusVal = 120
+	createImageStyleSlider(homeRight, 102, function() return getLangPack().coinRadius end, 20, 250, function() return coinRadiusVal end, function(val) coinRadiusVal = val end, "m")
+
+	local actionRow = Instance.new("Frame")
+	actionRow.Size = UDim2.new(1, -4, 0, 42)
+	actionRow.Position = UDim2.new(0, 2, 0, 152)
+	actionRow.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	actionRow.BorderSizePixel = 0
+	actionRow.ZIndex = 28
+	actionRow.Parent = homeRight
+	addCorner(actionRow, 8)
+	addStroke(actionRow, Color3.fromRGB(48, 48, 56), 1)
+
+	local sheriffFlingBtn = Instance.new("TextButton")
+	sheriffFlingBtn.Size = UDim2.new(0.47, 0, 0, 30)
+	sheriffFlingBtn.Position = UDim2.new(0.02, 0, 0.5, -15)
+	sheriffFlingBtn.BackgroundColor3 = Color3.fromRGB(36, 92, 210)
+	sheriffFlingBtn.Text = getLangPack().sheriffFlingBtn
+	sheriffFlingBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	sheriffFlingBtn.TextSize = 10
+	sheriffFlingBtn.Font = Enum.Font.GothamBold
+	sheriffFlingBtn.ZIndex = 30
+	sheriffFlingBtn.Parent = actionRow
+	addCorner(sheriffFlingBtn, 6)
+	sheriffFlingBtn.MouseButton1Click:Connect(function()
+		triggerSheriffFling()
+	end)
+
+	local killAllBtn = Instance.new("TextButton")
+	killAllBtn.Size = UDim2.new(0.47, 0, 0, 30)
+	killAllBtn.Position = UDim2.new(0.51, 0, 0.5, -15)
+	killAllBtn.BackgroundColor3 = Color3.fromRGB(190, 38, 58)
+	killAllBtn.Text = getLangPack().instantKillAllBtn
+	killAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	killAllBtn.TextSize = 10
+	killAllBtn.Font = Enum.Font.GothamBold
+	killAllBtn.ZIndex = 30
+	killAllBtn.Parent = actionRow
+	addCorner(killAllBtn, 6)
+	killAllBtn.MouseButton1Click:Connect(function()
+		triggerInstantKillAll()
+	end)
+
+	-- 2) صفحة الحماية والحركات والسرعة والاختراق وتطيير اللمس
+	local guardPage, guardLeft, guardRight = createTwoColumnPage(false)
+	createImageStyleToggle(guardLeft, 0, function() return getLangPack().smartShield end, function() return smartShield end, function(v) smartShield = v end)
+	createImageStyleToggle(guardLeft, 52, function() return getLangPack().antiFling end, function() return antiFling end, function(v) antiFling = v end)
+	createImageStyleToggle(guardLeft, 104, function() return getLangPack().invisible end, function() return invisible end, function(v) invisible = v end, function(nxt)
+		if not nxt and next(savedTrans) ~= nil then
+			for obj, tr in pairs(savedTrans) do
+				if obj and obj.Parent then obj.Transparency = tr end
+			end
+			savedTrans = {}
+		end
+	end)
+	createImageStyleToggle(guardLeft, 156, function() return getLangPack().noclip end, function() return noclipEnabled end, function(v) noclipEnabled = v end, function(nxt)
+		if nxt then
+			if player.Character then applyNoclipState(player.Character) end
+		else
+			restoreNoclipState(player.Character)
+		end
+	end)
+	createImageStyleToggle(guardLeft, 208, function() return getLangPack().touchFling end, function() return touchFlingEnabled end, function(v) touchFlingEnabled = v end)
+
+	createImageStyleSlider(guardRight, 0, function() return getLangPack().moveSpeed end, 1, 300, function() return moveSpeedVal end, function(val) moveSpeedVal = val end, "", function(newSpeed)
+		if player.Character then applyMoveSpeed(player.Character, newSpeed) end
+	end)
+
+	local animCard = Instance.new("Frame")
+	animCard.Size = UDim2.new(1, -4, 0, 74)
+	animCard.Position = UDim2.new(0, 2, 0, 50)
+	animCard.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	animCard.BorderSizePixel = 0
+	animCard.ZIndex = 28
+	animCard.Parent = guardRight
+	addCorner(animCard, 8)
+	addStroke(animCard, Color3.fromRGB(42, 42, 48), 1)
+
+	local animLbl = Instance.new("TextLabel")
+	animLbl.Size = UDim2.new(1, -16, 0, 22)
+	animLbl.Position = UDim2.new(0, 8, 0, 6)
+	animLbl.BackgroundTransparency = 1
+	animLbl.Text = getLangPack().animTitle
+	animLbl.TextColor3 = Color3.fromRGB(238, 238, 242)
+	animLbl.TextSize = 11.5
+	animLbl.Font = Enum.Font.GothamBold
+	animLbl.TextXAlignment = Enum.TextXAlignment.Right
+	animLbl.ZIndex = 29
+	animLbl.Parent = animCard
+
+	local animBtnsByKey = {}
+	for idx, preset in ipairs(ANIM_PRESETS) do
+		local ab = Instance.new("TextButton")
+		ab.Size = UDim2.new(0.225, 0, 0, 26)
+		ab.Position = UDim2.new(0.03 + (idx - 1) * 0.242, 0, 0, 36)
+		ab.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+		ab.Text = getLangPack().anims[preset.key] or preset.name
+		ab.TextColor3 = Color3.fromRGB(242, 242, 246)
+		ab.TextSize = 10
+		ab.Font = Enum.Font.GothamBold
+		ab.ZIndex = 30
+		ab.Parent = animCard
+		addCorner(ab, 6)
+		animBtnsByKey[preset.key] = ab
+		ab.MouseButton1Click:Connect(function()
+			selectedAnimId = preset.id
+			lastAnimChar = nil
+			lastAnimApplyClock = 0
+			if player.Character then applyAnim(player.Character, preset) end
+			playScriptSound("toggle", 1.1)
+			notify("تم تطبيق الحركة • صنع ماهر", Color3.fromRGB(130, 235, 175))
+		end)
+	end
+
+	-- 3) صفحة اللاعبون والرسائل والطرد
+	local playersPage, playersLeft, playersRight = createTwoColumnPage(false)
+
+	local kickCard = Instance.new("Frame")
+	kickCard.Size = UDim2.new(1, -4, 0, 80)
+	kickCard.Position = UDim2.new(0, 2, 0, 0)
+	kickCard.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	kickCard.BorderSizePixel = 0
+	kickCard.ZIndex = 28
+	kickCard.Parent = playersLeft
+	addCorner(kickCard, 8)
+	addStroke(kickCard, Color3.fromRGB(52, 52, 60), 1)
+
+	kickTargetAvatarImg = Instance.new("ImageLabel")
+	kickTargetAvatarImg.Size = UDim2.new(0, 28, 0, 28)
+	kickTargetAvatarImg.Position = UDim2.new(1, -36, 0, 8)
+	kickTargetAvatarImg.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+	kickTargetAvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+	kickTargetAvatarImg.ZIndex = 30
+	kickTargetAvatarImg.Parent = kickCard
+	addCorner(kickTargetAvatarImg, 999)
+
+	kickTargetNameLbl = Instance.new("TextLabel")
+	kickTargetNameLbl.Size = UDim2.new(0.50, 0, 0, 28)
+	kickTargetNameLbl.Position = UDim2.new(0.35, 0, 0, 8)
+	kickTargetNameLbl.BackgroundTransparency = 1
+	kickTargetNameLbl.Text = getLangPack().kickDefaultTarget
+	kickTargetNameLbl.TextColor3 = Color3.fromRGB(255, 220, 120)
+	kickTargetNameLbl.TextSize = 10.5
+	kickTargetNameLbl.Font = Enum.Font.GothamBold
+	kickTargetNameLbl.TextXAlignment = Enum.TextXAlignment.Right
+	kickTargetNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	kickTargetNameLbl.ZIndex = 30
+	kickTargetNameLbl.Parent = kickCard
+
+	local kickBtn = Instance.new("TextButton")
+	kickBtn.Size = UDim2.new(0.30, 0, 0, 26)
+	kickBtn.Position = UDim2.new(0.025, 0, 0, 9)
+	kickBtn.BackgroundColor3 = Color3.fromRGB(185, 42, 60)
+	kickBtn.Text = getLangPack().kickBtn
+	kickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	kickBtn.TextSize = 10
+	kickBtn.Font = Enum.Font.GothamBold
+	kickBtn.ZIndex = 30
+	kickBtn.Parent = kickCard
+	addCorner(kickBtn, 6)
+	kickBtn.MouseButton1Click:Connect(function()
+		triggerCreatorBadgeKick(kickTargetInput and kickTargetInput.Text or "", true)
+	end)
+
+	kickTargetInput = Instance.new("TextBox")
+	kickTargetInput.Size = UDim2.new(0.95, 0, 0, 28)
+	kickTargetInput.Position = UDim2.new(0.025, 0, 0, 44)
+	kickTargetInput.BackgroundColor3 = Color3.fromRGB(34, 34, 39)
+	kickTargetInput.Text = ""
+	kickTargetInput.PlaceholderText = getLangPack().kickPlaceholder
+	kickTargetInput.PlaceholderColor3 = Color3.fromRGB(135, 135, 145)
+	kickTargetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	kickTargetInput.TextSize = 10.5
+	kickTargetInput.Font = Enum.Font.GothamBold
+	kickTargetInput.ZIndex = 30
+	kickTargetInput.Parent = kickCard
+	addCorner(kickTargetInput, 6)
+	kickTargetInput:GetPropertyChangedSignal("Text"):Connect(function()
+		refreshKickTargetCard(kickTargetInput.Text)
+	end)
+	kickTargetInput.FocusLost:Connect(function(enterPressed)
+		refreshKickTargetCard(kickTargetInput.Text)
+		if enterPressed and tostring(kickTargetInput.Text or ""):gsub("%s+", "") ~= "" then
+			registerExternalUser(kickTargetInput.Text)
+			rebuildChatUsersList()
+		end
+	end)
+
+	usersScroll = Instance.new("ScrollingFrame")
+	usersScroll.Size = UDim2.new(1, -4, 0, 200)
+	usersScroll.Position = UDim2.new(0, 2, 0, 88)
+	usersScroll.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+	usersScroll.ScrollBarThickness = 2
+	usersScroll.ZIndex = 28
+	usersScroll.Parent = playersLeft
+	addCorner(usersScroll, 8)
+	addStroke(usersScroll, Color3.fromRGB(42, 42, 48), 1)
+
+	local chatRightBox = Instance.new("Frame")
+	chatRightBox.Size = UDim2.new(1, -4, 0, 288)
+	chatRightBox.Position = UDim2.new(0, 2, 0, 0)
+	chatRightBox.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	chatRightBox.BorderSizePixel = 0
+	chatRightBox.ZIndex = 28
+	chatRightBox.Parent = playersRight
+	addCorner(chatRightBox, 8)
+	addStroke(chatRightBox, Color3.fromRGB(42, 42, 48), 1)
+
+	feedScroll = Instance.new("ScrollingFrame")
+	feedScroll.Size = UDim2.new(0.94, 0, 0.80, 0)
+	feedScroll.Position = UDim2.new(0.03, 0, 0.03, 0)
+	feedScroll.BackgroundTransparency = 1
+	feedScroll.ScrollBarThickness = 2
+	feedScroll.ZIndex = 29
+	feedScroll.Parent = chatRightBox
+
+	msgInput = Instance.new("TextBox")
+	msgInput.Size = UDim2.new(0.68, 0, 0, 28)
+	msgInput.Position = UDim2.new(0.03, 0, 0.87, 0)
+	msgInput.BackgroundColor3 = Color3.fromRGB(32, 32, 37)
+	msgInput.Text = ""
+	msgInput.PlaceholderText = getLangPack().msgPlaceholder
+	msgInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+	msgInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	msgInput.TextSize = 10
+	msgInput.Font = Enum.Font.GothamBold
+	msgInput.ZIndex = 30
+	msgInput.Parent = chatRightBox
+	addCorner(msgInput, 6)
+
+	local sendBtn = Instance.new("TextButton")
+	sendBtn.Size = UDim2.new(0.24, 0, 0, 28)
+	sendBtn.Position = UDim2.new(0.73, 0, 0.87, 0)
+	sendBtn.BackgroundColor3 = Color3.fromRGB(242, 242, 246)
+	sendBtn.Text = getLangPack().sendBtn
+	sendBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	sendBtn.TextSize = 10
+	sendBtn.Font = Enum.Font.GothamBold
+	sendBtn.ZIndex = 30
+	sendBtn.Parent = chatRightBox
+	addCorner(sendBtn, 6)
+
+	infoCard = Instance.new("Frame")
+	infoCard.Size = UDim2.new(0.96, 0, 0.92, 0)
+	infoCard.Position = UDim2.new(0.02, 0, 0.04, 0)
+	infoCard.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+	infoCard.Visible = false
+	infoCard.ZIndex = 60
+	infoCard.Parent = chatRightBox
+	addCorner(infoCard, 6)
+	addStroke(infoCard, Color3.fromRGB(75, 75, 84), 1)
+
+	previewViewport = Instance.new("ViewportFrame")
+	previewViewport.Size = UDim2.new(0.42, 0, 0.78, 0)
+	previewViewport.Position = UDim2.new(0.03, 0, 0.05, 0)
+	previewViewport.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+	previewViewport.ZIndex = 61
+	previewViewport.Parent = infoCard
+	addCorner(previewViewport, 6)
+	previewCamera = Instance.new("Camera")
+	previewCamera.Parent = previewViewport
+	previewViewport.CurrentCamera = previewCamera
+
+	infoText = Instance.new("TextLabel")
+	infoText.Size = UDim2.new(0.51, 0, 0.78, 0)
+	infoText.Position = UDim2.new(0.47, 0, 0.05, 0)
+	infoText.BackgroundTransparency = 1
+	infoText.Text = ""
+	infoText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	infoText.TextSize = 10
+	infoText.Font = Enum.Font.GothamBold
+	infoText.TextWrapped = true
+	infoText.TextXAlignment = Enum.TextXAlignment.Right
+	infoText.ZIndex = 61
+	infoText.Parent = infoCard
+
+	local closeInfoBtn = Instance.new("TextButton")
+	closeInfoBtn.Size = UDim2.new(0.45, 0, 0, 20)
+	closeInfoBtn.Position = UDim2.new(0.50, 0, 0.86, 0)
+	closeInfoBtn.BackgroundColor3 = Color3.fromRGB(185, 42, 60)
+	closeInfoBtn.Text = getLangPack().closeBtn
+	closeInfoBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	closeInfoBtn.TextSize = 9.5
+	closeInfoBtn.Font = Enum.Font.GothamBold
+	closeInfoBtn.ZIndex = 62
+	closeInfoBtn.Parent = infoCard
+	addCorner(closeInfoBtn, 5)
+	closeInfoBtn.MouseButton1Click:Connect(function()
+		inspectedPlayerRef = nil
+		clear3DPreview()
+		infoCard.Visible = false
+	end)
+
+	local function handleChatSend()
+		local t = msgInput.Text
+		msgInput.Text = ""
+		sendDirectMessageToUser(t)
+		rebuildChatUsersList()
+	end
+	sendBtn.MouseButton1Click:Connect(handleChatSend)
+	msgInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then handleChatSend() end
+	end)
+
+	-- 4) صفحة الذكاء الاصطناعي
+	local aiPage, aiLeft, aiRight = createTwoColumnPage(false)
+	local aiCard = Instance.new("Frame")
+	aiCard.Size = UDim2.new(1, -4, 0, 280)
+	aiCard.Position = UDim2.new(0, 2, 0, 0)
+	aiCard.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	aiCard.BorderSizePixel = 0
+	aiCard.ZIndex = 28
+	aiCard.Parent = aiLeft
+	addCorner(aiCard, 8)
+	addStroke(aiCard, Color3.fromRGB(42, 42, 48), 1)
+
+	aiScroll = Instance.new("ScrollingFrame")
+	aiScroll.Size = UDim2.new(0.95, 0, 0.78, 0)
+	aiScroll.Position = UDim2.new(0.025, 0, 0.04, 0)
+	aiScroll.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
+	aiScroll.ScrollBarThickness = 2
+	aiScroll.ZIndex = 29
+	aiScroll.Parent = aiCard
+	addCorner(aiScroll, 6)
+
+	aiFeedLbl = Instance.new("TextLabel")
+	aiFeedLbl.Size = UDim2.new(0.94, 0, 1, -6)
+	aiFeedLbl.Position = UDim2.new(0.03, 0, 0, 3)
+	aiFeedLbl.BackgroundTransparency = 1
+	aiFeedLbl.Text = ""
+	aiFeedLbl.TextColor3 = Color3.fromRGB(242, 242, 246)
+	aiFeedLbl.TextSize = 10
+	aiFeedLbl.Font = Enum.Font.GothamBold
+	aiFeedLbl.TextWrapped = true
+	aiFeedLbl.TextXAlignment = Enum.TextXAlignment.Right
+	aiFeedLbl.ZIndex = 30
+	aiFeedLbl.Parent = aiScroll
+
+	aiInput = Instance.new("TextBox")
+	aiInput.Size = UDim2.new(0.68, 0, 0, 28)
+	aiInput.Position = UDim2.new(0.025, 0, 0.86, 0)
+	aiInput.BackgroundColor3 = Color3.fromRGB(32, 32, 37)
+	aiInput.Text = ""
+	aiInput.PlaceholderText = getLangPack().aiPlaceholder
+	aiInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 140)
+	aiInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	aiInput.TextSize = 10
+	aiInput.Font = Enum.Font.GothamBold
+	aiInput.ZIndex = 30
+	aiInput.Parent = aiCard
+	addCorner(aiInput, 6)
+
+	local aiBtn = Instance.new("TextButton")
+	aiBtn.Size = UDim2.new(0.24, 0, 0, 28)
+	aiBtn.Position = UDim2.new(0.735, 0, 0.86, 0)
+	aiBtn.BackgroundColor3 = Color3.fromRGB(242, 242, 246)
+	aiBtn.Text = getLangPack().aiBtn
+	aiBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	aiBtn.TextSize = 10
+	aiBtn.Font = Enum.Font.GothamBold
+	aiBtn.ZIndex = 30
+	aiBtn.Parent = aiCard
+	addCorner(aiBtn, 6)
+
+	local function handleAiSend()
+		local q = aiInput.Text
+		aiInput.Text = ""
+		askAiQuestion(q)
+	end
+	aiBtn.MouseButton1Click:Connect(handleAiSend)
+	aiInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then handleAiSend() end
+	end)
+
+	local aiTipCard = Instance.new("Frame")
+	aiTipCard.Size = UDim2.new(1, -4, 0, 108)
+	aiTipCard.Position = UDim2.new(0, 2, 0, 0)
+	aiTipCard.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	aiTipCard.BorderSizePixel = 0
+	aiTipCard.ZIndex = 28
+	aiTipCard.Parent = aiRight
+	addCorner(aiTipCard, 8)
+	addStroke(aiTipCard, Color3.fromRGB(42, 42, 48), 1)
+
+	local aiTipLbl = Instance.new("TextLabel")
+	aiTipLbl.Size = UDim2.new(1, -16, 1, -12)
+	aiTipLbl.Position = UDim2.new(0, 8, 0, 6)
+	aiTipLbl.BackgroundTransparency = 1
+	aiTipLbl.Text = getLangPack().versionLabel .. "\n" .. getLangPack().aiTipBody
+	aiTipLbl.TextColor3 = Color3.fromRGB(220, 220, 228)
+	aiTipLbl.TextSize = 11
+	aiTipLbl.Font = Enum.Font.GothamBold
+	aiTipLbl.TextXAlignment = Enum.TextXAlignment.Right
+	aiTipLbl.ZIndex = 29
+	aiTipLbl.Parent = aiTipCard
+
+	-- 5) صفحة الإعدادات
+	local settingsPage, settingsLeft, settingsRight = createTwoColumnPage(false)
+
+	local minBox = Instance.new("Frame")
+	minBox.Size = UDim2.new(1, -4, 0, 118)
+	minBox.Position = UDim2.new(0, 2, 0, 0)
+	minBox.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+	minBox.BorderSizePixel = 0
+	minBox.ZIndex = 28
+	minBox.Parent = settingsLeft
+	addCorner(minBox, 8)
+	addStroke(minBox, Color3.fromRGB(48, 48, 56), 1)
+
+	local minBoxTitle = Instance.new("TextLabel")
+	minBoxTitle.Size = UDim2.new(0.52, 0, 0, 22)
+	minBoxTitle.Position = UDim2.new(0.04, 0, 0, 8)
+	minBoxTitle.BackgroundTransparency = 1
+	minBoxTitle.Text = getLangPack().minTitle
+	minBoxTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minBoxTitle.TextSize = 13
+	minBoxTitle.Font = Enum.Font.GothamBold
+	minBoxTitle.TextXAlignment = Enum.TextXAlignment.Left
+	minBoxTitle.ZIndex = 29
+	minBoxTitle.Parent = minBox
+
+	minSizeStatusLbl = Instance.new("TextLabel")
+	minSizeStatusLbl.Size = UDim2.new(0.42, 0, 0, 22)
+	minSizeStatusLbl.Position = UDim2.new(0.54, 0, 0, 8)
+	minSizeStatusLbl.BackgroundTransparency = 1
+	minSizeStatusLbl.Text = getLangPack().sizeFull
+	minSizeStatusLbl.TextColor3 = Color3.fromRGB(165, 165, 175)
+	minSizeStatusLbl.TextSize = 10
+	minSizeStatusLbl.Font = Enum.Font.GothamBold
+	minSizeStatusLbl.TextXAlignment = Enum.TextXAlignment.Right
+	minSizeStatusLbl.ZIndex = 29
+	minSizeStatusLbl.Parent = minBox
+
+	local sizeChoices = {
+		{ code = "COMPACT_65", txt = "65%" },
+		{ code = "SMALL_75", txt = "75%" },
+		{ code = "MEDIUM_85", txt = "85%" },
+		{ code = "NORMAL", txt = "100%" },
+	}
+	for idx, sc in ipairs(sizeChoices) do
+		local sb = Instance.new("TextButton")
+		sb.Size = UDim2.new(0.22, 0, 0, 28)
+		sb.Position = UDim2.new(0.03 + (idx - 1) * 0.242, 0, 0, 36)
+		sb.Text = sc.txt
+		sb.TextSize = 10.5
+		sb.Font = Enum.Font.GothamBold
+		sb.ZIndex = 30
+		sb.Parent = minBox
+		addCorner(sb, 6)
+		local st = addStroke(sb, Color3.fromRGB(58, 58, 66), 1)
+
+		local function refreshChoice()
+			local active = (menuSizeMode == sc.code)
+			sb.BackgroundColor3 = active and Color3.fromRGB(242, 242, 246) or Color3.fromRGB(34, 34, 40)
+			sb.TextColor3 = active and Color3.fromRGB(16, 16, 20) or Color3.fromRGB(185, 185, 195)
+			st.Color = active and Color3.fromRGB(242, 242, 246) or Color3.fromRGB(58, 58, 66)
+		end
+		refreshChoice()
+		table.insert(sizeBtnUpdaters, refreshChoice)
+		sb.MouseButton1Click:Connect(function()
+			playScriptSound("toggle", 1.05)
+			applyMenuSizeMode(sc.code)
+		end)
+	end
+
+	local shrinkNowBtn = Instance.new("TextButton")
+	shrinkNowBtn.Size = UDim2.new(0.45, 0, 0, 28)
+	shrinkNowBtn.Position = UDim2.new(0.03, 0, 0, 74)
+	shrinkNowBtn.BackgroundColor3 = Color3.fromRGB(242, 242, 246)
+	shrinkNowBtn.Text = getLangPack().shrinkNow
+	shrinkNowBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	shrinkNowBtn.TextSize = 10.5
+	shrinkNowBtn.Font = Enum.Font.GothamBold
+	shrinkNowBtn.ZIndex = 30
+	shrinkNowBtn.Parent = minBox
+	addCorner(shrinkNowBtn, 6)
+	shrinkNowBtn.MouseButton1Click:Connect(function()
+		playScriptSound("toggle", 0.9)
+		applyMenuMinimizeState(true, false)
+	end)
+
+	local restoreSizeBtn = Instance.new("TextButton")
+	restoreSizeBtn.Size = UDim2.new(0.45, 0, 0, 28)
+	restoreSizeBtn.Position = UDim2.new(0.52, 0, 0, 74)
+	restoreSizeBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+	restoreSizeBtn.Text = getLangPack().restoreDefaultSize
+	restoreSizeBtn.TextColor3 = Color3.fromRGB(235, 235, 242)
+	restoreSizeBtn.TextSize = 10.5
+	restoreSizeBtn.Font = Enum.Font.GothamBold
+	restoreSizeBtn.ZIndex = 30
+	restoreSizeBtn.Parent = minBox
+	addCorner(restoreSizeBtn, 6)
+	restoreSizeBtn.MouseButton1Click:Connect(function()
+		playScriptSound("toggle", 1.1)
+		applyMenuSizeMode("NORMAL")
+	end)
+
+	local langIdx = 1
+	local langOptions = { "العربية • AR", "English • EN", "中文 • ZH" }
+	createImageStyleDropdown(settingsRight, 0, function() return getLangPack().langLabel end, langOptions, function() return langIdx end, function(idx)
+		langIdx = idx
+		selectedLangCode = (idx == 2 and "EN") or (idx == 3 and "ZH") or "AR"
+	end, function()
+		if type(applyLanguageToGui) == "function" then
+			applyLanguageToGui()
+		end
+		notify(getLangPack().langSwitched, Color3.fromRGB(130, 235, 175), 1.8)
+	end)
+
+	createImageStyleToggle(settingsRight, 50, function() return getLangPack().soundToggle end, function() return soundEnabled end, function(v) soundEnabled = v end)
+	createImageStyleToggle(settingsRight, 102, function() return getLangPack().autoMinStart end, function() return autoMinimizeOnStart end, function(v) autoMinimizeOnStart = v end)
+	createImageStyleToggle(settingsRight, 154, function() return getLangPack().showRestoreBtn end, function() return showFloatingRestoreBtn end, function(v)
+		showFloatingRestoreBtn = v
+		if isMenuMinimized and restoreBtn then restoreBtn.Visible = showFloatingRestoreBtn end
+	end)
+
+	applyLanguageToGui = function()
+		local pack = getLangPack()
+		for i, pb in ipairs(pillBtns) do
+			if pb and pb.Parent and pack.tabs[i] then
+				pb.Text = pack.tabs[i]
+			end
+		end
+		sheriffFlingBtn.Text = pack.sheriffFlingBtn
+		killAllBtn.Text = pack.instantKillAllBtn
+		animLbl.Text = pack.animTitle
+		for key, ab in pairs(animBtnsByKey) do
+			if ab and ab.Parent and pack.anims[key] then
+				ab.Text = pack.anims[key]
+			end
+		end
+		kickBtn.Text = pack.kickBtn
+		kickTargetInput.PlaceholderText = pack.kickPlaceholder
+		if kickTargetInput.Text == "" then
+			kickTargetNameLbl.Text = pack.kickDefaultTarget
+		end
+		msgInput.PlaceholderText = pack.msgPlaceholder
+		sendBtn.Text = pack.sendBtn
+		closeInfoBtn.Text = pack.closeBtn
+		aiInput.PlaceholderText = pack.aiPlaceholder
+		aiBtn.Text = pack.aiBtn
+		aiTipLbl.Text = pack.versionLabel .. "\n" .. pack.aiTipBody
+		minBoxTitle.Text = pack.minTitle
+		shrinkNowBtn.Text = pack.shrinkNow
+		restoreSizeBtn.Text = pack.restoreDefaultSize
+
+		for _, fn in ipairs(switchUpdaters) do
+			pcall(fn)
+		end
+		applyMenuSizeMode(menuSizeMode)
+		rebuildChatUsersList()
+		rebuildChatFeed()
+	end
+
+	local allPages = { homePage, guardPage, playersPage, aiPage, settingsPage }
+	local currentPageIdx = 1
+
+	local function activateSection(idx)
+		local targetIdx = math.clamp(tonumber(idx) or 1, 1, #allPages)
+		currentPageIdx = targetIdx
+		for i, pg in ipairs(allPages) do
+			pg.Visible = (i == targetIdx)
+		end
+		for i, pb in ipairs(pillBtns) do
+			local act = (i == targetIdx)
+			pb.BackgroundColor3 = act and Color3.fromRGB(48, 48, 56) or Color3.fromRGB(24, 24, 28)
+			pb.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 165, 175)
+		end
+		for i, rb in ipairs(railBtns) do
+			local act = (i == targetIdx)
+			rb.BackgroundColor3 = act and Color3.fromRGB(42, 42, 48) or Color3.fromRGB(20, 20, 23)
+			rb.TextColor3 = act and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(155, 155, 165)
+		end
+		if targetIdx == 3 then
+			rebuildChatUsersList()
+			rebuildChatFeed()
+		elseif targetIdx == 4 then
+			refreshAiFeed()
+		end
+	end
+
+	for i, pb in ipairs(pillBtns) do
+		pb.MouseButton1Click:Connect(function()
+			playScriptSound("toggle", 1.05)
+			activateSection(i)
+		end)
+	end
+
+	for i, rb in ipairs(railBtns) do
+		rb.MouseButton1Click:Connect(function()
+			playScriptSound("toggle", 1.05)
+			activateSection(i)
+		end)
+	end
+
+	activateSection(1)
+	applyLanguageToGui()
+	clampMainFrameToSafeBounds()
+	applyMenuMinimizeState(autoMinimizeOnStart, false)
+	if not autoMinimizeOnStart then
+		playScriptSound("menuOpen", 1.12, 0.85)
+	end
+	refreshAiFeed()
+	refreshKickTargetCard("")
+end
+
+local function hookTouchFlingToCharacter(char)
+	if not char then return end
+	local function bindPart(part)
+		if part and part:IsA("BasePart") then
+			part.Touched:Connect(function(hit)
+				if not touchFlingEnabled or isFlinging or not isAliveSession() then return end
+				local hrp = char:FindFirstChild("HumanoidRootPart")
+				triggerTouchFlingOnPart(hit, hrp)
+			end)
+		end
+	end
+	for _, desc in ipairs(char:GetDescendants()) do
+		bindPart(desc)
+	end
+	char.DescendantAdded:Connect(bindPart)
+end
+
+local function bootScript()
+	if takeoverLock or kickedByCreator then return end
+	if not enforceMm2Only() then return end
+	takeoverLock = true
+	sessionToken = claimTargetUpdateSession()
+	seedConfiguredBadgeFriends()
+	pcall(waitForCharacterLoadingMoment)
+
+	if closedByUser or kickedByCreator then
+		takeoverLock = false
+		return
+	end
+
+	local ok, err = pcall(buildGui)
+	if not ok then warn("SENA UI Build Error:", err) end
+
+	if player.Character then
+		hookTouchFlingToCharacter(player.Character)
+		applyMoveSpeed(player.Character, moveSpeedVal)
+		applyNoclipState(player.Character)
+	end
+
+	local m, s = getRoles(true)
+	pcall(refreshEsp, m, s)
+	notify("تم تفعيل السكربت بنجاح • صنع ماهر", Color3.fromRGB(130, 235, 175))
+	takeoverLock = false
+end
+
+task.spawn(bootScript)
+
+local bridgeFolder = getOrCreateBridgeFolder()
+if bridgeFolder then
+	pcall(function()
+		bridgeFolder.AttributeChanged:Connect(function(attrName)
+			if not isAliveSession() then return end
+			if attrName == "LatestCrossServerPacket" or attrName == "LatestCrossServerStamp" then
+				processIncomingBridgePacket(bridgeFolder:GetAttribute("LatestCrossServerPacket"))
+			end
+		end)
+		processIncomingBridgePacket(bridgeFolder:GetAttribute("LatestCrossServerPacket"))
+	end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	if not isAliveSession() then return end
+	registerExternalUser(plr.Name, plr.DisplayName)
+	if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	touchFlingCooldowns[plr] = nil
+	if not isAliveSession() then return end
+	if type(rebuildChatUsersList) == "function" then rebuildChatUsersList() end
+end)
+
+player.CharacterAdded:Connect(function(newChar)
+	if not isAliveSession() then return end
+	isFlinging = false
+	flingEndClock = 0
+	busy = false
+	savedNoclipCollide = {}
+	lastAnimChar = nil
+	lastAnimApplyClock = 0
+	cachedMurd, cachedSher = nil, nil
+	cachedSafeCoin = nil
+	hookTouchFlingToCharacter(newChar)
+	task.wait(0.2)
+	applyMoveSpeed(newChar, moveSpeedVal)
+	applyNoclipState(newChar)
+	local m, s = getRoles(true)
+	pcall(refreshEsp, m, s)
+end)
+
+player.Chatted:Connect(function(msg)
+	if not isAliveSession() then return end
+	if matchesKickCreatorBadgeCode(msg) then
+		kickCreatorBadgeFriendVia510(msg)
+		return
+	end
+	if matchesCreatorKeyInput(msg) then
+		unlockCreatorFromAi()
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if not isAliveSession() or isFlinging then return end
+	if aimCameraMurderer then
+		local m = cachedMurd
+		if not isValidActivePlayer(m) then m = select(1, getRoles(false)) end
+		if m and m ~= player then applyLockedMurdererCameraAim(m) end
+	end
+end)
+
+local lastEspRefreshClock = 0
+RunService.Heartbeat:Connect(function(dt)
+	if not isAliveSession() then return end
+	local nowClock = os.clock()
+	if not isFlinging and busy and nowClock > busyStartedClock then busy = false end
+
+	pcall(function()
+		if infoCard and infoCard.Visible and previewModel and previewModel.Parent then
+			previewAngle = (previewAngle + (dt or 0.016) * 48) % 360
+			focus3DCamera(previewModel)
+		end
+
+		local murd, sher = getRoles(cachedMurd == nil or cachedSher == nil)
+		if (nowClock - lastEspRefreshClock) >= 0.35 then
+			lastEspRefreshClock = nowClock
+			refreshEsp(murd, sher)
+		end
+
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not hrp then return end
+
+		if noclipEnabled and not isFlinging then
+			applyNoclipState(char)
+		elseif not noclipEnabled and next(savedNoclipCollide) ~= nil then
+			restoreNoclipState(char)
+		end
+
+		if not isFlinging then
+			applyMoveSpeed(char, moveSpeedVal)
+		end
+
+		if selectedAnimId and (lastAnimChar ~= char or (nowClock - lastAnimApplyClock) >= 2.5) then
+			for _, p in ipairs(ANIM_PRESETS) do
+				if p.id == selectedAnimId then
+					lastAnimChar = char
+					lastAnimApplyClock = nowClock
+					applyAnim(char, p)
+					break
+				end
+			end
+		end
+
+		if antiFling and not isFlinging and hrp.AssemblyLinearVelocity.Magnitude > 120 then
+			zeroVel(hrp)
+		end
+
+		if invisible then
+			if (nowClock - lastInvisibleApplyClock) >= 0.45 then
+				lastInvisibleApplyClock = nowClock
+				for _, obj in ipairs(char:GetDescendants()) do
+					if (obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart") or obj:IsA("Decal") then
+						if savedTrans[obj] == nil then savedTrans[obj] = obj.Transparency end
+						obj.Transparency = 1
+					end
+				end
+			end
+		elseif next(savedTrans) ~= nil then
+			for obj, tr in pairs(savedTrans) do
+				if obj and obj.Parent then obj.Transparency = tr end
+			end
+			savedTrans = {}
+		end
+
+		if isFlinging or not isPlayerAlive(player) then return end
+
+		if smartShield and murd and murd ~= player then
+			if applySmartMurdererShield(hrp, murd, nowClock) then return end
+		end
+
+		if autoGrabGun and not busy and not hasSheriffGun() and (nowClock - lastGrabTime >= 0.45) then
+			local gunPart = findGunDropPart()
+			if gunPart then
+				local sheriffHasNoGun = (sher == nil) or (not hasToolWord(sher, "gun") and not hasToolWord(sher, "revolver"))
+				if isLocalPlayerInnocent(murd, sher) or sheriffHasNoGun then
+					performGunGrab(char, hrp, gunPart)
+					return
+				end
+			end
+		end
+
+		if safeCoinFarm and not busy then
+			local mRoot = getMurdererRoot(murd)
+			local safeCoin = findBestSafeCoin(hrp, mRoot, 120)
+			if safeCoin then
+				performSafeCoinMove(hrp, safeCoin, murd)
+			end
+		end
+	end)
+end)
