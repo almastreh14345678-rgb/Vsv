@@ -1,4 +1,4 @@
--- SENA Hub | واجهة عربية كاملة + دخلة فخمة + زر دخول كبسولي بأفاتار + كشف الأدوار + الاختفاء المحسّن
+-- SENA Hub | واجهة عربية كاملة + دخلة فخمة + زر دخول كبسولي بأفاتار + كشف الأدوار + الاختفاء المدمج + زر اختفاء عائم ثابت الحالة
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -6,7 +6,6 @@ local Workspace = game:GetService("Workspace")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Stats = game:GetService("Stats")
 local CoreGui = game:GetService("CoreGui")
 local SoundService = game:GetService("SoundService")
 
@@ -21,7 +20,7 @@ pcall(function()
 	end)
 end)
 
-local TARGET_UPDATE_ID = "SENA_HUB_LUXURY_ENTRY_V25"
+local TARGET_UPDATE_ID = "SENA_HUB_LUXURY_ENTRY_V27"
 local CREATOR_BADGE_FRIENDS = {}
 
 local function getUiParent()
@@ -135,13 +134,16 @@ local safeCoinFarm = false
 local coinRadiusVal = 120
 local antiFling = false
 local invisible = false
+local invisHudVisible = false
+local invisBtnLocked = false
+local invisBtnScaleMode = "NORMAL"
 local crosshairEnabled = false
 local skinChangerEnabled = false
 local floatingQuickButtons = false
 local secretUnlocked = false
 local selectedAnimId = nil
-local savedTrans = {}
-local savedCollide = {}
+local invisVisualParts = {}
+local invisBusy = false
 local highlights = {}
 
 local priorityMode = "دائماً"
@@ -161,7 +163,6 @@ local soundVolumeLevel = 0.55
 local lastEspRefreshClock = 0
 local lastCoinScanClock = 0
 local cachedSafeCoin = nil
-local lastInvisibleApplyClock = 0
 local busy = false
 local busyStartedClock = 0
 local lastDecoyTime = 0
@@ -185,14 +186,17 @@ local previewAngle = 25
 local avatarLookupCache = {}
 
 local mainFrame, restoreBtn, entryBanner, quickButtonsBar, crosshairDot, noticeLbl, uiScaleObj, minSizeStatusLbl, soundGroupContainer
+local invisToggleBtn, invisBtnScaleObj, invisLockStatusLbl
 local usersScroll, feedScroll, msgInput, infoCard, infoText, previewViewport, previewCamera
 local aiScroll, aiFeedLbl, aiInput, kickTargetInput, kickTargetAvatarImg, kickTargetNameLbl
 local fpsValueLbl, pingValueLbl, playersStatLbl, sessionStatLbl
 local switchUpdaters = {}
 local sizeBtnUpdaters = {}
+local invisSizeBtnUpdaters = {}
 local searchableRows = {}
 local rebuildChatUsersList, applyCreatorBadgeToCharacter, refreshKickTargetCard
 local applyMenuMinimizeState, playLegendaryEntryAndOpen, applyMenuSizeMode, playSfx
+local setInvisibleState, setInvisHudEnabled, syncInvisToggleButton, applyInvisButtonSizeMode, applyInvisLockState
 
 local function getSafeScreenBounds(itemW, itemH)
 	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
@@ -208,9 +212,9 @@ local function getSafeScreenBounds(itemW, itemH)
 	return minX, maxX, minY, maxY, vp
 end
 
-local function clampToSafeArea(frameObj, baseW, baseH)
+local function clampToSafeArea(frameObj, baseW, baseH, customScale)
 	if not frameObj or not frameObj.Parent then return end
-	local scale = (uiScaleObj and uiScaleObj.Parent) and uiScaleObj.Scale or 1
+	local scale = customScale or ((uiScaleObj and uiScaleObj.Parent) and uiScaleObj.Scale or 1)
 	local effW = baseW * scale
 	local effH = baseH * scale
 	local minX, maxX, minY, maxY = getSafeScreenBounds(effW, effH)
@@ -372,6 +376,13 @@ local function getMenuScaleFactor()
 	if menuSizeMode == "COMPACT_65" then return 0.65 end
 	if menuSizeMode == "SMALL_75" then return 0.75 end
 	if menuSizeMode == "MEDIUM_85" then return 0.85 end
+	return 1.0
+end
+
+local function getInvisBtnScaleFactor()
+	if invisBtnScaleMode == "COMPACT_65" then return 0.65 end
+	if invisBtnScaleMode == "SMALL_75" then return 0.75 end
+	if invisBtnScaleMode == "MEDIUM_85" then return 0.85 end
 	return 1.0
 end
 
@@ -968,55 +979,132 @@ local function refreshEsp(murd, sher)
 	end
 end
 
--- نظام الاختفاء المحسّن: إخفاء شامل للأجزاء والملابس والإكسسوارات والـ Decals مع استرجاع كامل عند الإيقاف
-local function setCharacterInvisibleState(char, enabled)
-	if not char or not char.Parent then return end
-	if enabled then
-		for _, obj in ipairs(char:GetDescendants()) do
-			if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" then
-				if savedTrans[obj] == nil then
-					savedTrans[obj] = obj.Transparency
-				end
-				if savedCollide[obj] == nil then
-					savedCollide[obj] = obj.CanCollide
-				end
-				obj.Transparency = 1
-				obj.CanCollide = false
-			elseif obj:IsA("Decal") or obj:IsA("Texture") then
-				if savedTrans[obj] == nil then
-					savedTrans[obj] = obj.Transparency
-				end
-				obj.Transparency = 1
-			elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") then
-				if savedTrans[obj] == nil then
-					savedTrans[obj] = obj.Enabled
-				end
-				obj.Enabled = false
-			end
+-- نظام الاختفاء المدمج + زر تحكم عائم ثابت الحالة عند الإلغاء
+local function refreshInvisParts(char)
+	invisVisualParts = {}
+	if not char then return end
+	for _, obj in ipairs(char:GetDescendants()) do
+		if obj:IsA("BasePart") and obj.Name ~= "HumanoidRootPart" and obj.Transparency < 1 then
+			table.insert(invisVisualParts, { part = obj, baseTrans = obj.Transparency })
 		end
-	else
-		for obj, tr in pairs(savedTrans) do
-			if obj and obj.Parent then
-				pcall(function()
-					if typeof(tr) == "boolean" then
-						obj.Enabled = tr
-					else
-						obj.Transparency = tr
-					end
-				end)
-			end
-		end
-		savedTrans = {}
-
-		for obj, col in pairs(savedCollide) do
-			if obj and obj.Parent and obj:IsA("BasePart") then
-				pcall(function()
-					obj.CanCollide = col
-				end)
-			end
-		end
-		savedCollide = {}
 	end
+end
+
+local function applyInvisVisualTransparency(enabled)
+	for _, entry in ipairs(invisVisualParts) do
+		local part = entry.part
+		if part and part.Parent then
+			pcall(function()
+				if enabled then
+					part.Transparency = math.max(entry.baseTrans or 0, 0.55)
+				else
+					part.Transparency = entry.baseTrans or 0
+				end
+			end)
+		end
+	end
+end
+
+syncInvisToggleButton = function()
+	if not invisToggleBtn or not invisToggleBtn.Parent then return end
+	invisToggleBtn.Visible = (invisHudVisible == true)
+	if invisible then
+		invisToggleBtn.Text = "Invisible: ON"
+		invisToggleBtn.BackgroundColor3 = Color3.fromRGB(46, 175, 105)
+	else
+		invisToggleBtn.Text = "Invisible: OFF"
+		invisToggleBtn.BackgroundColor3 = Color3.fromRGB(242, 76, 76)
+	end
+	if invisToggleBtn.Visible and invisBtnScaleObj then
+		clampToSafeArea(invisToggleBtn, invisToggleBtn.Size.X.Offset, invisToggleBtn.Size.Y.Offset, invisBtnScaleObj.Scale)
+	end
+end
+
+applyInvisButtonSizeMode = function(modeName)
+	local m = tostring(modeName or "NORMAL")
+	if m ~= "COMPACT_65" and m ~= "SMALL_75" and m ~= "MEDIUM_85" and m ~= "NORMAL" then
+		m = "NORMAL"
+	end
+	invisBtnScaleMode = m
+	if invisBtnScaleObj and invisBtnScaleObj.Parent then
+		invisBtnScaleObj.Scale = getInvisBtnScaleFactor()
+	end
+	if invisToggleBtn and invisToggleBtn.Parent and invisToggleBtn.Visible then
+		clampToSafeArea(invisToggleBtn, invisToggleBtn.Size.X.Offset, invisToggleBtn.Size.Y.Offset, getInvisBtnScaleFactor())
+	end
+	for _, fn in ipairs(invisSizeBtnUpdaters) do
+		pcall(fn)
+	end
+end
+
+applyInvisLockState = function(locked)
+	invisBtnLocked = (locked == true)
+	if invisLockStatusLbl and invisLockStatusLbl.Parent then
+		invisLockStatusLbl.Text = invisBtnLocked and "إعدادات الاختفاء • مثبت في مكانه" or "إعدادات الاختفاء • حر (يمكن السحب)"
+	end
+end
+
+setInvisibleState = function(nxt, showToast, keepHudVisible)
+	invisible = (nxt == true)
+	if keepHudVisible == true then
+		invisHudVisible = true
+	else
+		invisHudVisible = invisible
+	end
+	if player.Character then
+		if #invisVisualParts == 0 then
+			refreshInvisParts(player.Character)
+		end
+		applyInvisVisualTransparency(invisible)
+	end
+	for _, fn in ipairs(switchUpdaters) do
+		pcall(fn)
+	end
+	syncInvisToggleButton()
+	if showToast then
+		if invisible then
+			notify("أنت الآن مختفٍ (Invisible: ON)", Color3.fromRGB(130, 235, 175), 1.8, "toggleOn")
+		else
+			notify("تم إلغاء الاختفاء • أنت ظاهر الآن (Invisible: OFF)", Color3.fromRGB(255, 130, 140), 2.1, "toggleOff")
+		end
+	end
+end
+
+setInvisHudEnabled = function(enabled)
+	invisHudVisible = (enabled == true)
+	if not invisHudVisible then
+		invisible = false
+		applyInvisVisualTransparency(false)
+		for _, fn in ipairs(switchUpdaters) do
+			pcall(fn)
+		end
+	end
+	syncInvisToggleButton()
+end
+
+local function performHeartbeatInvisStep()
+	if not invisible or invisBusy or busy or not isAliveSession() then return end
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not humanoid or not rootPart or humanoid.Health <= 0 then return end
+
+	invisBusy = true
+	pcall(function()
+		local cf = rootPart.CFrame
+		local camOffset = humanoid.CameraOffset
+		local hidden = cf * CFrame.new(0, -200000, 0)
+		rootPart.CFrame = hidden
+		humanoid.CameraOffset = hidden:ToObjectSpace(CFrame.new(cf.Position)).Position
+		RunService.RenderStepped:Wait()
+		if rootPart and rootPart.Parent then
+			rootPart.CFrame = cf
+		end
+		if humanoid and humanoid.Parent then
+			humanoid.CameraOffset = camOffset
+		end
+	end)
+	invisBusy = false
 end
 
 local function getMurdererStomachPosition(murdPlr)
@@ -1860,6 +1948,7 @@ end
 local function buildGui()
 	switchUpdaters = {}
 	sizeBtnUpdaters = {}
+	invisSizeBtnUpdaters = {}
 	searchableRows = {}
 	clear3DPreview()
 	if gui and gui.Parent then pcall(function() gui:Destroy() end) end
@@ -1884,6 +1973,68 @@ local function buildGui()
 	noticeLbl.Parent = gui
 	addCorner(noticeLbl, 10)
 	addStroke(noticeLbl, Color3.fromRGB(82, 82, 92), 1.3)
+
+	-- زر الاختفاء العائم المشابه للصورة المرفقة (يبقى ظاهراً ويعرض الحالة بدقة عند التفعيل والإلغاء)
+	local invW, invH = 196, 56
+	local initInvX, _, initInvY = getSafeScreenBounds(invW, invH)
+
+	invisToggleBtn = Instance.new("TextButton")
+	invisToggleBtn.Name = "SenaInvisibleFloatingBtn"
+	invisToggleBtn.Size = UDim2.new(0, invW, 0, invH)
+	invisToggleBtn.Position = UDim2.new(0, initInvX, 0, initInvY)
+	invisToggleBtn.BackgroundColor3 = Color3.fromRGB(242, 76, 76)
+	invisToggleBtn.Text = "Invisible: OFF"
+	invisToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	invisToggleBtn.TextSize = 17
+	invisToggleBtn.Font = Enum.Font.GothamBlack
+	invisToggleBtn.AutoButtonColor = false
+	invisToggleBtn.Active = true
+	invisToggleBtn.Visible = false
+	invisToggleBtn.ZIndex = 118
+	invisToggleBtn.Parent = gui
+	addCorner(invisToggleBtn, 16)
+	addStroke(invisToggleBtn, Color3.fromRGB(255, 255, 255), 2.2, 0.15)
+
+	invisBtnScaleObj = Instance.new("UIScale")
+	invisBtnScaleObj.Scale = getInvisBtnScaleFactor()
+	invisBtnScaleObj.Parent = invisToggleBtn
+
+	local invDragging = false
+	local invMovedDist = 0
+	local invDragStartPos = Vector2.zero
+	local invStartFramePos = invisToggleBtn.Position
+
+	invisToggleBtn.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			invDragging = true
+			invMovedDist = 0
+			invDragStartPos = inp.Position
+			invStartFramePos = invisToggleBtn.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(inp)
+		if invDragging and invisToggleBtn and invisToggleBtn.Parent and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			if invisBtnLocked then return end
+			local delta = inp.Position - invDragStartPos
+			invMovedDist = math.max(invMovedDist, delta.Magnitude)
+			local sc = (invisBtnScaleObj and invisBtnScaleObj.Parent) and invisBtnScaleObj.Scale or 1
+			local minX, maxX, minY, maxY = getSafeScreenBounds(invW * sc, invH * sc)
+			local clampedX = math.clamp(invStartFramePos.X.Offset + delta.X, minX, maxX)
+			local clampedY = math.clamp(invStartFramePos.Y.Offset + delta.Y, minY, maxY)
+			invisToggleBtn.Position = UDim2.new(0, clampedX, 0, clampedY)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(inp)
+		if invDragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+			invDragging = false
+			if invMovedDist < 8 then
+				local nxt = not invisible
+				setInvisibleState(nxt, true, true)
+			end
+		end
+	end)
 
 	-- دخلة فخمة (كبسولة داكنة مع أفاتار وعنوان وعبارة من صنع ماهر)
 	entryBanner = Instance.new("Frame")
@@ -2277,7 +2428,7 @@ local function buildGui()
 		lScroll.Position = UDim2.new(0, 0, 0, 2)
 		lScroll.BackgroundTransparency = 1
 		lScroll.ScrollBarThickness = 2
-		lScroll.CanvasSize = UDim2.new(0, 0, 0, 420)
+		lScroll.CanvasSize = UDim2.new(0, 0, 0, 440)
 		lScroll.Parent = pg
 
 		local rScroll = Instance.new("ScrollingFrame")
@@ -2285,7 +2436,7 @@ local function buildGui()
 		rScroll.Position = UDim2.new(0.508, 0, 0, 2)
 		rScroll.BackgroundTransparency = 1
 		rScroll.ScrollBarThickness = 2
-		rScroll.CanvasSize = UDim2.new(0, 0, 0, 420)
+		rScroll.CanvasSize = UDim2.new(0, 0, 0, 440)
 		rScroll.Parent = pg
 
 		local lLay = Instance.new("UIListLayout")
@@ -2441,18 +2592,78 @@ local function buildGui()
 		notify("القاتل: " .. murdName .. " | الشريف: " .. sherName, Color3.fromRGB(248, 248, 252), 2.4, "notify")
 	end)
 
-	-- 4) صفحة المظاهر والذكاء
+	-- 4) صفحة المظاهر والذكاء (تشمل الاختفاء وإعدادات تثبيت وتصغير زر الاختفاء)
 	local skinAiPage, skinAiLeft, skinAiRight = createTwoColView(false)
 	createRefToggle(skinAiLeft, "تفعيل مبدل المظاهر", function() return skinChangerEnabled end, function(v) skinChangerEnabled = v end, nil, 4)
 	createRefToggle(skinAiLeft, "حماية من الفليق", function() return antiFling end, function(v) antiFling = v end, nil, 4)
 	createRefToggle(skinAiLeft, "الاختفاء (محلي)", function() return invisible end, function(v) invisible = v end, function(nxt)
-		if player.Character then
-			setCharacterInvisibleState(player.Character, nxt)
-		elseif not nxt then
-			setCharacterInvisibleState(nil, false)
-		end
-		notify("الاختفاء: " .. (nxt and "مفعل" or "متوقف"), Color3.fromRGB(248, 248, 252), 1.8, "notify")
+		setInvisibleState(nxt, true, nxt)
 	end, 4)
+
+	local invisSettingsCard = Instance.new("Frame")
+	invisSettingsCard.Size = UDim2.new(1, 0, 0, 114)
+	invisSettingsCard.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
+	invisSettingsCard.Parent = skinAiLeft
+	addCorner(invisSettingsCard, 8)
+	addStroke(invisSettingsCard, Color3.fromRGB(44, 44, 49), 1)
+
+	invisLockStatusLbl = Instance.new("TextLabel")
+	invisLockStatusLbl.Size = UDim2.new(0.92, 0, 0, 20)
+	invisLockStatusLbl.Position = UDim2.new(0.04, 0, 0, 8)
+	invisLockStatusLbl.BackgroundTransparency = 1
+	invisLockStatusLbl.Text = "إعدادات الاختفاء • حر (يمكن السحب)"
+	invisLockStatusLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	invisLockStatusLbl.TextSize = 10
+	invisLockStatusLbl.Font = Enum.Font.GothamBold
+	invisLockStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	invisLockStatusLbl.Parent = invisSettingsCard
+
+	local invSizeChoices = {
+		{ code = "COMPACT_65", txt = "65%" },
+		{ code = "SMALL_75", txt = "75%" },
+		{ code = "MEDIUM_85", txt = "85%" },
+		{ code = "NORMAL", txt = "100%" },
+	}
+	for idx, sc in ipairs(invSizeChoices) do
+		local sb = Instance.new("TextButton")
+		sb.Size = UDim2.new(0.22, 0, 0, 26)
+		sb.Position = UDim2.new(0.03 + (idx - 1) * 0.242, 0, 0, 34)
+		sb.Text = sc.txt
+		sb.TextSize = 10
+		sb.Font = Enum.Font.GothamBold
+		sb.Parent = invisSettingsCard
+		addCorner(sb, 6)
+		local st = addStroke(sb, Color3.fromRGB(64, 64, 74), 1)
+
+		local function refreshInvChoice()
+			local active = (invisBtnScaleMode == sc.code)
+			sb.BackgroundColor3 = active and Color3.fromRGB(240, 240, 246) or Color3.fromRGB(36, 36, 40)
+			sb.TextColor3 = active and Color3.fromRGB(16, 16, 20) or Color3.fromRGB(195, 195, 208)
+			st.Color = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(64, 64, 74)
+		end
+		refreshInvChoice()
+		table.insert(invisSizeBtnUpdaters, refreshInvChoice)
+		sb.MouseButton1Click:Connect(function()
+			playSfx("click", 1.0, 0.85)
+			applyInvisButtonSizeMode(sc.code)
+		end)
+	end
+
+	local lockInvisBtn = Instance.new("TextButton")
+	lockInvisBtn.Size = UDim2.new(0.94, 0, 0, 28)
+	lockInvisBtn.Position = UDim2.new(0.03, 0, 0, 70)
+	lockInvisBtn.BackgroundColor3 = Color3.fromRGB(240, 240, 246)
+	lockInvisBtn.Text = "تثبيت / فك تثبيت مكان الزر"
+	lockInvisBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
+	lockInvisBtn.TextSize = 10
+	lockInvisBtn.Font = Enum.Font.GothamBold
+	lockInvisBtn.Parent = invisSettingsCard
+	addCorner(lockInvisBtn, 6)
+	lockInvisBtn.MouseButton1Click:Connect(function()
+		playSfx("click", 1.04, 0.85)
+		applyInvisLockState(not invisBtnLocked)
+		notify(invisBtnLocked and "تم تثبيت مكان زر الاختفاء" or "تم فك تثبيت زر الاختفاء", Color3.fromRGB(248, 248, 252), 1.8, "notify")
+	end)
 
 	local animCard = Instance.new("Frame")
 	animCard.Size = UDim2.new(1, 0, 0, 74)
@@ -2876,6 +3087,9 @@ local function buildGui()
 
 	activateSection(1)
 	applyMenuSizeMode(menuSizeMode)
+	applyInvisButtonSizeMode(invisBtnScaleMode)
+	applyInvisLockState(invisBtnLocked)
+	syncInvisToggleButton()
 	isMenuMinimized = (autoMinimizeOnStart == true)
 	if mainFrame then mainFrame.Visible = not isMenuMinimized end
 	if restoreBtn then restoreBtn.Visible = isMenuMinimized and showFloatingRestoreBtn end
@@ -2895,6 +3109,10 @@ local function bootScript()
 	if closedByUser or kickedByCreator then
 		takeoverLock = false
 		return
+	end
+
+	if player.Character then
+		refreshInvisParts(player.Character)
 	end
 
 	local ok, err = pcall(buildGui)
@@ -2935,8 +3153,10 @@ end)
 player.CharacterAdded:Connect(function(newChar)
 	if not isAliveSession() then return end
 	busy = false
-	savedTrans = {}
-	savedCollide = {}
+	invisBusy = false
+	invisible = false
+	invisHudVisible = false
+	invisVisualParts = {}
 	lastAnimChar = nil
 	lastAnimApplyClock = 0
 	cachedSafeCoin = nil
@@ -2945,9 +3165,13 @@ player.CharacterAdded:Connect(function(newChar)
 		activeDecoyModel = nil
 	end
 	task.wait(0.15)
-	if invisible and newChar then
-		setCharacterInvisibleState(newChar, true)
+	if newChar then
+		refreshInvisParts(newChar)
 	end
+	for _, fn in ipairs(switchUpdaters) do
+		pcall(fn)
+	end
+	syncInvisToggleButton()
 	local m, s = getRoles()
 	pcall(refreshEsp, m, s)
 end)
@@ -3030,15 +3254,6 @@ RunService.Heartbeat:Connect(function(dt)
 			zeroVel(hrp)
 		end
 
-		if invisible then
-			if (nowClock - lastInvisibleApplyClock) >= 0.35 then
-				lastInvisibleApplyClock = nowClock
-				setCharacterInvisibleState(char, true)
-			end
-		elseif next(savedTrans) ~= nil or next(savedCollide) ~= nil then
-			setCharacterInvisibleState(char, false)
-		end
-
 		if not isPlayerAlive(player) then return end
 
 		if decoyGunAndShoot and not busy and (nowClock - lastDecoyTime) >= 0.45 then
@@ -3054,6 +3269,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if safeCoin then
 				performSafeCoinMove(hrp, safeCoin)
 			end
+		end
+
+		if invisible and not busy then
+			performHeartbeatInvisStep()
 		end
 	end)
 end)
