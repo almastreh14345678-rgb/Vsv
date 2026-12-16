@@ -1,3 +1,15 @@
+if getgenv and getgenv().MaherHubV3_Loaded then
+	warn("Maher Hub V3 is already running!")
+	return
+end
+if getgenv then
+	getgenv().MaherHubV3_Loaded = true
+end
+
+if not game:IsLoaded() then
+	pcall(function() game.Loaded:Wait() end)
+end
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -5,43 +17,420 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
 
 local VirtualInputManager = nil
 pcall(function()
 	VirtualInputManager = game:GetService("VirtualInputManager")
 end)
 
-local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local player = Players.LocalPlayer
+if not player then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	player = Players.LocalPlayer
+end
+
+-- ==========================================
+-- الصور والأصوات الفخمة واللغات (AR / EN / ZH)
+-- ==========================================
+local HUB_IMAGE_ID = "rbxassetid://10322933810"
+
+local SOUND_IDS = {
+	ClickPrimary = "rbxassetid://9119713951",
+	ClickHarmonic = "rbxassetid://9119713951",
+}
+
+local currentLang = "AR"
+
+local LANG_TEXTS = {
+	AR = {
+		TabHome = "الرئيسية",
+		TabVisuals = "الرؤية والأزرار",
+		TabMove = "الحركة والحماية",
+		TabInnocent = "الأبرياء والسلاح",
+		TabMurderer = "القاتل والشريف",
+		TabFling = "الفليق والإعدادات",
+		HomeTitle = "Maher Hub V3 • الفاخر",
+		HomeDesc = "واجهة WindUI الفخمة لسكربت Maher Hub V3 الخاص بلعبة Murder Mystery 2 مع أصوات تفاعلية ودعم العربية والإنجليزية والصينية.",
+		SecEsp = "كشف الأدوار (ESP)",
+		EspM = "كشف القاتل (أحمر)",
+		EspS = "كشف الشريف (أزرق)",
+		EspI = "كشف الأبرياء (أخضر)",
+		SecCards = "الأزرار الوردية المستقلة",
+		ShowCards = "إظهار الأزرار الوردية",
+		CardScale = "حجم الأزرار الوردية",
+		LockCards = "تثبيت الأزرار الوردية",
+		SecCoin = "تجميع العملات",
+		CoinFarm = "تجميع العملات (Coin Farm)",
+		CoinSpeed = "سرعة تجميع العملات",
+		SecProtect = "الحماية ومنع السقوط",
+		AntiFling = "حماية من الفليق",
+		AntiVoid = "منع السقوط العميق",
+		ReturnSafe = "رجوع فوري مكانك الآن",
+		SecInvisGun = "الاختفاء والسلاح",
+		InvisToggle = "وضع الاختفاء",
+		GrabGun = "أخذ السلاح والرجوع",
+		AutoGrab = "التقاط السلاح تلقائياً",
+		SecTpInn = "الانتقال للأبرياء",
+		TpRandInn = "انتقال إلى بريء عشوائي",
+		AutoTpInn = "تنقل تلقائي للأبرياء",
+		TpDelay = "مدة التنقل التلقائي (ث)",
+		SecAttack = "هجوم وقنص الرأس",
+		ThrowKnife = "رمي السكين على أقرب شخص",
+		ShootMurd = "إطلاق النار على القاتل",
+		AimOffset = "إزاحة التصويب (Offset)",
+		AimHeadOnce = "توجيه الكاميرا للرأس",
+		AimHeadLoop = "تتبع الكاميرا للرأس",
+		FireSheriffHead = "إطلاق الشريف على الرأس",
+		KillAllNow = "قتل الكل بلحظة",
+		AutoKillAll = "قتل الكل تلقائياً",
+		SecFling = "فليق الأهداف",
+		FlingMurd = "فليق القاتل",
+		FlingSher = "فليق الشريف",
+		SecUi = "إعدادات الواجهة واللغة",
+		LangSelect = "لغة السكربت",
+		ThemeSelect = "المظهر (Theme)",
+		ToggleKey = "مفتاح فتح وإغلاق الواجهة",
+		CardFlingMurd = "فليق القاتل",
+		CardFlingSher = "فليق الشريف",
+		CardInvisOff = "الاختفاء",
+		CardInvisOn = "مخفي",
+		CardShootMurd = "إطلاق القاتل",
+		CardThrowKnife = "رمي السكين",
+	},
+	EN = {
+		TabHome = "Home",
+		TabVisuals = "Visuals & Cards",
+		TabMove = "Movement & Safe",
+		TabInnocent = "Innocents & Gun",
+		TabMurderer = "Murderer & Sheriff",
+		TabFling = "Fling & Settings",
+		HomeTitle = "Maher Hub V3 • Luxury",
+		HomeDesc = "WindUI luxury interface for Maher Hub V3 in Murder Mystery 2 with rich sounds and Arabic, English, and Chinese support.",
+		SecEsp = "Role ESP",
+		EspM = "Murderer ESP (Red)",
+		EspS = "Sheriff ESP (Blue)",
+		EspI = "Innocent ESP (Green)",
+		SecCards = "Independent Pink Cards",
+		ShowCards = "Show Pink Cards",
+		CardScale = "Pink Cards Scale",
+		LockCards = "Lock Pink Cards",
+		SecCoin = "Coin Farm",
+		CoinFarm = "Auto Coin Farm",
+		CoinSpeed = "Coin Glide Speed",
+		SecProtect = "Protection & Anti-Void",
+		AntiFling = "Anti-Fling",
+		AntiVoid = "Anti-Void",
+		ReturnSafe = "Return to Safe Spot",
+		SecInvisGun = "Invisibility & Gun",
+		InvisToggle = "Invisible Mode",
+		GrabGun = "Grab Gun & Return",
+		AutoGrab = "Auto Grab Gun",
+		SecTpInn = "Teleport to Innocents",
+		TpRandInn = "TP Random Innocent",
+		AutoTpInn = "Auto TP Innocents",
+		TpDelay = "Auto TP Delay (s)",
+		SecAttack = "Attack & Head Aim",
+		ThrowKnife = "Throw Knife Nearest",
+		ShootMurd = "Shoot Murderer",
+		AimOffset = "Aim Offset",
+		AimHeadOnce = "Aim Camera at Head",
+		AimHeadLoop = "Lock Camera to Head",
+		FireSheriffHead = "Sheriff Shoot Head",
+		KillAllNow = "Kill All Now",
+		AutoKillAll = "Auto Kill All",
+		SecFling = "Target Fling",
+		FlingMurd = "Fling Murderer",
+		FlingSher = "Fling Sheriff",
+		SecUi = "UI & Language Settings",
+		LangSelect = "Script Language",
+		ThemeSelect = "Theme",
+		ToggleKey = "Menu Toggle Key",
+		CardFlingMurd = "Fling Murder",
+		CardFlingSher = "Fling Sheriff",
+		CardInvisOff = "Invisible",
+		CardInvisOn = "Hidden",
+		CardShootMurd = "Shoot Murder",
+		CardThrowKnife = "Throw Knife",
+	},
+	ZH = {
+		TabHome = "主页",
+		TabVisuals = "透视与快捷按钮",
+		TabMove = "移动与防护",
+		TabInnocent = "平民与武器",
+		TabMurderer = "杀手与警长",
+		TabFling = "击飞与设置",
+		HomeTitle = "Maher Hub V3 • 尊享版",
+		HomeDesc = "适用于 Murder Mystery 2 的 Maher Hub V3 尊享界面，支持高级音效与中文、英文、阿拉伯语切换。",
+		SecEsp = "角色透视 (ESP)",
+		EspM = "透视杀手 (红)",
+		EspS = "透视警长 (蓝)",
+		EspI = "透视平民 (绿)",
+		SecCards = "独立粉色快捷按钮",
+		ShowCards = "显示粉色按钮",
+		CardScale = "粉色按钮大小",
+		LockCards = "锁定粉色按钮位置",
+		SecCoin = "自动刷金币",
+		CoinFarm = "自动刷金币 (Coin Farm)",
+		CoinSpeed = "金币滑行速度",
+		SecProtect = "防击飞与防掉虚空",
+		AntiFling = "防击飞保护",
+		AntiVoid = "防掉虚空保护",
+		ReturnSafe = "立即返回安全点",
+		SecInvisGun = "隐身与武器",
+		InvisToggle = "隐身模式",
+		GrabGun = "拾取武器并返回",
+		AutoGrab = "自动拾取武器",
+		SecTpInn = "传送到平民",
+		TpRandInn = "传送随机平民",
+		AutoTpInn = "自动传送平民",
+		TpDelay = "自动传送间隔 (秒)",
+		SecAttack = "攻击与锁头瞄准",
+		ThrowKnife = "飞刀攻击最近目标",
+		ShootMurd = "射击杀手",
+		AimOffset = "预判偏移 (Offset)",
+		AimHeadOnce = "镜头瞄准头部",
+		AimHeadLoop = "镜头持续锁头",
+		FireSheriffHead = "警长锁头射击",
+		KillAllNow = "立即全杀",
+		AutoKillAll = "自动全杀",
+		SecFling = "击飞目标",
+		FlingMurd = "击飞杀手",
+		FlingSher = "击飞警长",
+		SecUi = "界面与语言设置",
+		LangSelect = "脚本语言",
+		ThemeSelect = "界面主题",
+		ToggleKey = "开关界面快捷键",
+		CardFlingMurd = "击飞杀手",
+		CardFlingSher = "击飞警长",
+		CardInvisOff = "隐身",
+		CardInvisOn = "已隐身",
+		CardShootMurd = "射击杀手",
+		CardThrowKnife = "飞刀",
+	},
+}
+
+local function tr(key)
+	local pack = LANG_TEXTS[currentLang] or LANG_TEXTS.AR
+	return pack[key] or LANG_TEXTS.AR[key] or key
+end
+
+local function spawnTone(soundId, volume, speed)
+	pcall(function()
+		local s = Instance.new("Sound")
+		s.Name = "MaherLuxuryTone"
+		s.SoundId = soundId
+		s.Volume = volume or 0.75
+		s.PlaybackSpeed = speed or 1
+		s.Parent = SoundService
+		s:Play()
+		s.Ended:Connect(function()
+			pcall(function() s:Destroy() end)
+		end)
+		task.delay(2.5, function()
+			if s and s.Parent then
+				pcall(function() s:Destroy() end)
+			end
+		end)
+	end)
+end
+
+local function playLuxurySound(kind)
+	if kind == "Menu" then
+		spawnTone(SOUND_IDS.ClickPrimary, 0.85, 0.86)
+		task.delay(0.07, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.72, 1.18)
+		end)
+	elseif kind == "ToggleOn" then
+		spawnTone(SOUND_IDS.ClickPrimary, 0.80, 1.08)
+		task.delay(0.06, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.78, 1.32)
+		end)
+	else
+		spawnTone(SOUND_IDS.ClickPrimary, 0.75, 1.02)
+		task.delay(0.045, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.55, 1.24)
+		end)
+	end
+end
+
+local function clearTableSafe(tbl)
+	if type(tbl) ~= "table" then return end
+	for k in pairs(tbl) do
+		tbl[k] = nil
+	end
+end
 
 local function getUiParent()
 	local ok, hui = pcall(function()
-		return gethui and gethui()
+		return (typeof(gethui) == "function") and gethui() or nil
 	end)
-	if ok and hui then return hui end
-	local ok2, cg = pcall(function()
-		return CoreGui
-	end)
-	if ok2 and cg then return cg end
+	if ok and hui and typeof(hui) == "Instance" then
+		local testOk = pcall(function()
+			local f = Instance.new("Frame")
+			f.Parent = hui
+			f:Destroy()
+		end)
+		if testOk then
+			return hui
+		end
+	end
+
+	local cgOk, cg = pcall(function() return CoreGui end)
+	if cgOk and cg then
+		local testOk = pcall(function()
+			local f = Instance.new("Frame")
+			f.Parent = cg
+			f:Destroy()
+		end)
+		if testOk then
+			return cg
+		end
+	end
+
 	return player:WaitForChild("PlayerGui")
 end
 
 local parentGui = getUiParent()
-for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "ivzx_Hub", "YARHM" }) do
-	local old = parentGui:FindFirstChild(name)
-	if old then pcall(function() old:Destroy() end) end
+for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "Maher_Hub_V3_Float", "MaherIconCardsGui", "ivzx_Hub", "YARHM" }) do
+	pcall(function()
+		local old = parentGui:FindFirstChild(name)
+		if old then old:Destroy() end
+	end)
 end
 
+-- ==========================================
+-- 1) تحميل واجهة WindUI الفخمة
+-- ==========================================
+local okWind, wind = pcall(function()
+	return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+end)
+
+if not okWind or not wind then
+	if getgenv then getgenv().MaherHubV3_Loaded = false end
+	warn("Failed to load WindUI")
+	return
+end
+
+local window = wind:CreateWindow({
+	Title = "Maher Hub V3 | Murder Mystery 2",
+	Icon = HUB_IMAGE_ID,
+	Author = "Maher • V3",
+	Folder = "MaherHub_V3_MM2",
+	Size = UDim2.fromOffset(670, 455),
+	MinSize = Vector2.new(460, 270),
+	MaxSize = Vector2.new(880, 580),
+	Transparent = true,
+	Theme = "Dark",
+	Resizable = true,
+	SideBarWidth = 200,
+	BackgroundImageTransparency = 0.2,
+	HideSearchBar = false,
+	ScrollBarEnabled = true,
+	User = {
+		Enabled = false,
+		Anonymous = true,
+		Callback = function() end,
+	},
+})
+
+pcall(function()
+	window:EditOpenButton({
+		Title = "Maher Hub V3",
+		Icon = HUB_IMAGE_ID,
+		CornerRadius = UDim.new(0, 16),
+		StrokeThickness = 2.4,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex("#111827")),
+			ColorSequenceKeypoint.new(0.5, Color3.fromHex("#1F2937")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#F59E0B")),
+		}),
+		OnlyMobile = false,
+		Enabled = true,
+		Draggable = true,
+	})
+end)
+
+local function hideExtraTagsAndBadges(rootObj)
+	if not rootObj then return end
+	pcall(function()
+		for _, inst in ipairs(rootObj:GetDescendants()) do
+			local n = string.lower(inst.Name)
+			if string.find(n, "tag", 1, true) or string.find(n, "badge", 1, true) or string.find(n, "notif", 1, true) then
+				if inst:IsA("GuiObject") then
+					inst.Visible = false
+				end
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	task.wait(0.35)
+	pcall(function()
+		local searchRoots = { CoreGui }
+		if parentGui and parentGui ~= CoreGui then
+			table.insert(searchRoots, parentGui)
+		end
+		for _, root in ipairs(searchRoots) do
+			for _, gui in ipairs(root:GetChildren()) do
+				if gui:IsA("ScreenGui") and (string.find(string.lower(gui.Name), "wind") or string.find(string.lower(gui.Name), "maher")) then
+					hideExtraTagsAndBadges(gui)
+
+					for _, obj in ipairs(gui:GetDescendants()) do
+						if obj:IsA("GuiButton") then
+							obj.MouseButton1Click:Connect(function()
+								local lowerName = string.lower(obj.Name)
+								if string.find(lowerName, "open", 1, true) or string.find(lowerName, "toggle", 1, true) or string.find(lowerName, "menu", 1, true) then
+									playLuxurySound("Menu")
+								else
+									playLuxurySound("Click")
+								end
+							end)
+						end
+					end
+
+					for _, frame in ipairs(gui:GetDescendants()) do
+						if frame:IsA("Frame") and frame.AbsoluteSize.X >= 420 and frame.AbsoluteSize.Y >= 240 then
+							frame.BackgroundColor3 = Color3.fromRGB(12, 15, 24)
+							frame.BackgroundTransparency = 0.06
+							if not frame:FindFirstChild("MaherHubStroke") then
+								local st = Instance.new("UIStroke")
+								st.Name = "MaherHubStroke"
+								st.Color = Color3.fromRGB(235, 185, 65)
+								st.Thickness = 2
+								st.Transparency = 0.12
+								st.Parent = frame
+							end
+							if not frame:FindFirstChild("MaherHubGrad") then
+								local grad = Instance.new("UIGradient")
+								grad.Name = "MaherHubGrad"
+								grad.Color = ColorSequence.new({
+									ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 38, 58)),
+									ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 18, 28)),
+									ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 11, 18)),
+								})
+								grad.Rotation = 135
+								grad.Parent = frame
+							end
+							break
+						end
+					end
+				end
+			end
+		end
+	end)
+end)
+
+-- ==========================================
+-- 2) حالة المميزات والأزرار الوردية المستقلة لـ MM2
+-- ==========================================
 local Theme = {
-	HeaderBg = Color3.fromRGB(28, 30, 36),
-	TopTabsBg = Color3.fromRGB(22, 24, 29),
-	BodyBg = Color3.fromRGB(24, 26, 31),
-	CardBg = Color3.fromRGB(34, 37, 44),
-	CardBorder = Color3.fromRGB(145, 152, 168),
-	ControlBg = Color3.fromRGB(48, 52, 62),
-	ActiveAccent = Color3.fromRGB(244, 245, 248),
-	ActiveTextDark = Color3.fromRGB(16, 17, 22),
+	HeaderBg = Color3.fromRGB(20, 24, 34),
+	ControlBg = Color3.fromRGB(36, 42, 56),
+	ActiveAccent = Color3.fromRGB(235, 185, 65),
+	PinkBorder = Color3.fromRGB(240, 120, 190),
 	TextPrimary = Color3.fromRGB(246, 247, 250),
-	TextMuted = Color3.fromRGB(178, 184, 198),
 	AccentGreen = Color3.fromRGB(46, 184, 114),
 	AccentRed = Color3.fromRGB(228, 72, 82),
 }
@@ -53,275 +442,33 @@ local function round(inst, r)
 	return c
 end
 
-local strokesList = {}
-local function stroke(inst, col, th, trackDynamic)
+local function stroke(inst, col, th)
 	local s = Instance.new("UIStroke")
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Color = col or Theme.CardBorder
-	s.Thickness = th or 1.2
+	s.Color = col or Theme.PinkBorder
+	s.Thickness = th or 2
 	s.Parent = inst
-	if trackDynamic then
-		table.insert(strokesList, s)
-	end
 	return s
 end
 
--- ==========================================
--- 1) واجهة ScreenGui + زر القائمة العلوي + القائمة الجانبية الزجاجية
--- ==========================================
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "Maher_Hub_V3"
-ScreenGui.DisplayOrder = 200
-ScreenGui.IgnoreGuiInset = true
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = parentGui
+local FloatGui = Instance.new("ScreenGui")
+FloatGui.Name = "Maher_Hub_V3_Float"
+FloatGui.DisplayOrder = 220
+FloatGui.IgnoreGuiInset = true
+FloatGui.ResetOnSpawn = false
+FloatGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+FloatGui.Parent = parentGui
 
-local TopToggleBtn = Instance.new("TextButton")
-TopToggleBtn.Name = "TopToggleBtn"
-TopToggleBtn.AnchorPoint = Vector2.new(0.5, 0)
-TopToggleBtn.Position = UDim2.new(0.5, 0, 0, 10)
-TopToggleBtn.Size = UDim2.fromOffset(162, 32)
-TopToggleBtn.BackgroundColor3 = Theme.HeaderBg
-TopToggleBtn.BackgroundTransparency = 0.25
-TopToggleBtn.Text = "❖ ماهر | القائمة"
-TopToggleBtn.TextColor3 = Theme.ActiveAccent
-TopToggleBtn.TextSize = 12
-TopToggleBtn.Font = Enum.Font.GothamBlack
-TopToggleBtn.Active = true
-TopToggleBtn.ZIndex = 250
-TopToggleBtn.Parent = ScreenGui
-round(TopToggleBtn, 16)
-stroke(TopToggleBtn, Theme.ActiveAccent, 1.4, true)
-
-local MainWindow = Instance.new("Frame")
-MainWindow.Name = "MainWindow"
-MainWindow.AnchorPoint = Vector2.new(0, 0)
-MainWindow.Position = UDim2.fromOffset(22, 54)
-MainWindow.Size = UDim2.fromOffset(580, 404)
-MainWindow.BackgroundColor3 = Theme.BodyBg
-MainWindow.BackgroundTransparency = 0.36
-MainWindow.BorderSizePixel = 0
-MainWindow.Active = false
-MainWindow.Visible = false
-MainWindow.ZIndex = 50
-MainWindow.Parent = ScreenGui
-round(MainWindow, 16)
-stroke(MainWindow, Color3.fromRGB(215, 220, 232), 1.1, false)
-
-local winScale = Instance.new("UIScale")
-winScale.Scale = 0.85
-winScale.Parent = MainWindow
-
-local LeftNavPanel = Instance.new("Frame")
-LeftNavPanel.Name = "LeftNavPanel"
-LeftNavPanel.Position = UDim2.fromOffset(0, 0)
-LeftNavPanel.Size = UDim2.new(0, 164, 1, 0)
-LeftNavPanel.BackgroundColor3 = Theme.TopTabsBg
-LeftNavPanel.BackgroundTransparency = 0.42
-LeftNavPanel.BorderSizePixel = 0
-LeftNavPanel.Active = true
-LeftNavPanel.ZIndex = 52
-LeftNavPanel.Parent = MainWindow
-round(LeftNavPanel, 16)
-
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Position = UDim2.fromOffset(0, 0)
-TopBar.Size = UDim2.new(1, 0, 0, 62)
-TopBar.BackgroundTransparency = 1
-TopBar.BorderSizePixel = 0
-TopBar.Active = true
-TopBar.ZIndex = 53
-TopBar.Parent = LeftNavPanel
-
-local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Position = UDim2.fromOffset(14, 12)
-TitleLbl.Size = UDim2.fromOffset(140, 20)
-TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "MAHER HUB V3"
-TitleLbl.TextColor3 = Theme.TextPrimary
-TitleLbl.TextSize = 12
-TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-TitleLbl.Font = Enum.Font.GothamBlack
-TitleLbl.ZIndex = 54
-TitleLbl.Parent = TopBar
-
-local SubLbl = Instance.new("TextLabel")
-SubLbl.Position = UDim2.fromOffset(14, 30)
-SubLbl.Size = UDim2.fromOffset(140, 15)
-SubLbl.BackgroundTransparency = 1
-SubLbl.Text = "By Maher"
-SubLbl.TextColor3 = Theme.TextMuted
-SubLbl.TextSize = 10
-SubLbl.TextXAlignment = Enum.TextXAlignment.Left
-SubLbl.Font = Enum.Font.GothamMedium
-SubLbl.ZIndex = 54
-SubLbl.Parent = TopBar
-
-local MinBtn = Instance.new("TextButton")
-MinBtn.Name = "MinBtn"
-MinBtn.Position = UDim2.new(1, -26, 0, 8)
-MinBtn.Size = UDim2.fromOffset(20, 20)
-MinBtn.BackgroundColor3 = Theme.ControlBg
-MinBtn.BackgroundTransparency = 0.35
-MinBtn.Text = "–"
-MinBtn.TextColor3 = Theme.TextPrimary
-MinBtn.TextSize = 12
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.Active = true
-MinBtn.ZIndex = 56
-MinBtn.Parent = LeftNavPanel
-round(MinBtn, 6)
-
-local TopTabs = Instance.new("Frame")
-TopTabs.Name = "TopTabs"
-TopTabs.Position = UDim2.fromOffset(8, 68)
-TopTabs.Size = UDim2.new(1, -16, 1, -80)
-TopTabs.BackgroundTransparency = 1
-TopTabs.BorderSizePixel = 0
-TopTabs.Active = false
-TopTabs.ZIndex = 53
-TopTabs.Parent = LeftNavPanel
-
-local topTabsList = Instance.new("UIListLayout")
-topTabsList.FillDirection = Enum.FillDirection.Vertical
-topTabsList.HorizontalAlignment = Enum.HorizontalAlignment.Left
-topTabsList.VerticalAlignment = Enum.VerticalAlignment.Top
-topTabsList.Padding = UDim.new(0, 6)
-topTabsList.SortOrder = Enum.SortOrder.LayoutOrder
-topTabsList.Parent = TopTabs
-
-local BodyArea = Instance.new("Frame")
-BodyArea.Name = "BodyArea"
-BodyArea.Position = UDim2.fromOffset(170, 10)
-BodyArea.Size = UDim2.new(1, -178, 1, -20)
-BodyArea.BackgroundColor3 = Theme.BodyBg
-BodyArea.BackgroundTransparency = 0.48
-BodyArea.Active = false
-BodyArea.ZIndex = 51
-BodyArea.Parent = MainWindow
-round(BodyArea, 12)
-
-local SideBox = Instance.new("Frame")
-SideBox.Name = "SideBox"
-SideBox.Position = UDim2.fromOffset(6, 8)
-SideBox.Size = UDim2.new(0, 114, 1, -16)
-SideBox.BackgroundColor3 = Theme.TopTabsBg
-SideBox.BackgroundTransparency = 0.45
-SideBox.BorderSizePixel = 0
-SideBox.Active = false
-SideBox.ZIndex = 52
-SideBox.Parent = BodyArea
-round(SideBox, 10)
-
-local SideButtonsHolder = Instance.new("Frame")
-SideButtonsHolder.Name = "SideButtonsHolder"
-SideButtonsHolder.Position = UDim2.fromOffset(5, 8)
-SideButtonsHolder.Size = UDim2.new(1, -10, 1, -16)
-SideButtonsHolder.BackgroundTransparency = 1
-SideButtonsHolder.ZIndex = 53
-SideButtonsHolder.Parent = SideBox
-
-local sideLayout = Instance.new("UIListLayout")
-sideLayout.Padding = UDim.new(0, 6)
-sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
-sideLayout.Parent = SideButtonsHolder
-
-local RightArea = Instance.new("Frame")
-RightArea.Name = "RightArea"
-RightArea.Position = UDim2.fromOffset(126, 8)
-RightArea.Size = UDim2.new(1, -132, 1, -16)
-RightArea.BackgroundTransparency = 1
-RightArea.Active = false
-RightArea.ZIndex = 52
-RightArea.Parent = BodyArea
-
-local SecTitle = Instance.new("TextLabel")
-SecTitle.Position = UDim2.fromOffset(4, 2)
-SecTitle.Size = UDim2.new(1, -142, 0, 20)
-SecTitle.BackgroundTransparency = 1
-SecTitle.Text = "معلوماتك"
-SecTitle.TextColor3 = Theme.TextPrimary
-SecTitle.TextSize = 14
-SecTitle.TextXAlignment = Enum.TextXAlignment.Left
-SecTitle.TextTruncate = Enum.TextTruncate.AtEnd
-SecTitle.Font = Enum.Font.GothamBold
-SecTitle.ZIndex = 53
-SecTitle.Parent = RightArea
-
-local SearchInput = Instance.new("TextBox")
-SearchInput.Name = "SearchInput"
-SearchInput.Position = UDim2.new(1, -132, 0, 4)
-SearchInput.Size = UDim2.fromOffset(130, 26)
-SearchInput.BackgroundColor3 = Theme.CardBg
-SearchInput.BackgroundTransparency = 0.35
-SearchInput.Text = ""
-SearchInput.PlaceholderText = "ابحث عن ميزة..."
-SearchInput.PlaceholderColor3 = Theme.TextMuted
-SearchInput.TextColor3 = Theme.TextPrimary
-SearchInput.TextSize = 10
-SearchInput.Font = Enum.Font.GothamMedium
-SearchInput.ClearTextOnFocus = false
-SearchInput.ZIndex = 55
-SearchInput.Parent = RightArea
-round(SearchInput, 8)
-stroke(SearchInput, Theme.CardBorder, 1, true)
-
-local CardsScroll = Instance.new("ScrollingFrame")
-CardsScroll.Name = "CardsScroll"
-CardsScroll.Position = UDim2.fromOffset(0, 36)
-CardsScroll.Size = UDim2.new(1, 0, 1, -40)
-CardsScroll.BackgroundTransparency = 1
-CardsScroll.BorderSizePixel = 0
-CardsScroll.ScrollBarThickness = 5
-CardsScroll.ScrollBarImageColor3 = Theme.ActiveAccent
-CardsScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-CardsScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
-CardsScroll.Active = true
-CardsScroll.ClipsDescendants = true
-CardsScroll.ZIndex = 53
-CardsScroll.Parent = RightArea
-
--- ==========================================
--- الإشعارات والحدود الآمنة وتوسيط القائمة
--- ==========================================
-local function notify(msg)
-	pcall(function()
-		local banner = Instance.new("Frame")
-		banner.AnchorPoint = Vector2.new(0.5, 0)
-		banner.Position = UDim2.new(0.5, 0, 0, 48)
-		banner.Size = UDim2.fromOffset(340, 34)
-		banner.BackgroundColor3 = Theme.HeaderBg
-		banner.BackgroundTransparency = 0.15
-		banner.BorderSizePixel = 0
-		banner.ZIndex = 300
-		banner.Parent = ScreenGui
-		round(banner, 9)
-		stroke(banner, Theme.ActiveAccent, 1.4, false)
-
-		local txt = Instance.new("TextLabel")
-		txt.Position = UDim2.fromOffset(12, 0)
-		txt.Size = UDim2.new(1, -24, 1, 0)
-		txt.BackgroundTransparency = 1
-		txt.Text = tostring(msg)
-		txt.TextColor3 = Theme.TextPrimary
-		txt.TextSize = 11
-		txt.TextXAlignment = Enum.TextXAlignment.Left
-		txt.Font = Enum.Font.GothamBold
-		txt.ZIndex = 301
-		txt.Parent = banner
-
-		task.delay(2.2, function()
-			if banner and banner.Parent then
-				banner:Destroy()
-			end
-		end)
-	end)
+local function getViewportSizeSafe()
+	local cam = Workspace.CurrentCamera
+	if cam and cam.ViewportSize.X > 10 and cam.ViewportSize.Y > 10 then
+		return cam.ViewportSize
+	end
+	return Vector2.new(1280, 720)
 end
 
 local function getSafeBounds(w, h)
-	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	local vp = getViewportSizeSafe()
 	local leftEdge = math.max(12, vp.X * 0.015)
 	local rightEdge = math.min(vp.X - 12, vp.X * 0.985)
 	local topEdge = math.max(48, vp.Y * 0.08)
@@ -337,125 +484,21 @@ local function clampFrame(obj, w, h, sc)
 	obj.Position = UDim2.fromOffset(math.clamp(x, minX, maxX), math.clamp(y, minY, maxY))
 end
 
-local targetWinScale = 1.0
-local function centerAndFitWindow()
-	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	local sx = (vp.X * 0.72) / 580
-	local sy = (vp.Y * 0.74) / 404
-	targetWinScale = math.clamp(math.min(sx, sy), 0.68, 1.02)
-	local w = 580 * targetWinScale
-	local h = 404 * targetWinScale
-	local minX, maxX, minY, maxY = getSafeBounds(w, h)
-	local cx = (vp.X - w) * 0.5
-	local cy = (TopToggleBtn.AbsolutePosition.Y + TopToggleBtn.AbsoluteSize.Y) + 8
-	if cy <= 0 then
-		cy = math.max(minY, vp.Y * 0.09)
-	end
-	MainWindow.Position = UDim2.fromOffset(math.clamp(cx, minX, maxX), math.clamp(cy, minY, maxY))
-end
-
-local isMenuOpen = false
-local animToken = 0
-
-local function setMenuOpen(openState)
-	animToken += 1
-	local token = animToken
-
-	if openState then
-		isMenuOpen = true
-		centerAndFitWindow()
-		MainWindow.Visible = true
-		winScale.Scale = math.max(0.58, targetWinScale * 0.82)
-		MainWindow.BackgroundTransparency = 0.72
-
-		TweenService:Create(winScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Scale = targetWinScale
-		}):Play()
-		TweenService:Create(MainWindow, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			BackgroundTransparency = 0.36
-		}):Play()
-	else
-		isMenuOpen = false
-		TweenService:Create(winScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			Scale = math.max(0.58, targetWinScale * 0.86)
-		}):Play()
-		TweenService:Create(MainWindow, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			BackgroundTransparency = 0.72
-		}):Play()
-		task.delay(0.17, function()
-			if animToken == token and not isMenuOpen then
-				MainWindow.Visible = false
-				MainWindow.BackgroundTransparency = 0.36
-				winScale.Scale = targetWinScale
-			end
-		end)
-	end
-end
-
--- ==========================================
--- نظام تغيير اللون والشفافية
--- ==========================================
-local refreshAllVisualsFn = nil
-local currentTransPercent = 36
-
-local COLOR_PRESETS = {
-	["أبيض كلاسيكي"] = Color3.fromRGB(244, 245, 248),
-	["أخضر زمردي"] = Color3.fromRGB(46, 213, 128),
-	["أحمر قرمزي"] = Color3.fromRGB(240, 78, 92),
-	["بنفسجي أسطوري"] = Color3.fromRGB(168, 85, 247),
-	["ذهبي ملكي"] = Color3.fromRGB(250, 204, 21),
-}
-
-local function applyFullThemeColor(newColor, labelText)
-	Theme.ActiveAccent = newColor
-	CardsScroll.ScrollBarImageColor3 = newColor
-	TopToggleBtn.TextColor3 = newColor
-	for _, s in ipairs(strokesList) do
-		if s and s.Parent then s.Color = newColor end
-	end
-	if type(refreshAllVisualsFn) == "function" then refreshAllVisualsFn() end
-	if labelText then notify("تم تغيير اللون إلى: " .. labelText) end
-end
-
-local function applyMenuTransparency(percent)
-	local n = math.clamp(tonumber(percent) or 36, 0, 80)
-	currentTransPercent = n
-	local a = n / 100
-	MainWindow.BackgroundTransparency = a
-	LeftNavPanel.BackgroundTransparency = math.clamp(a + 0.06, 0, 0.88)
-	BodyArea.BackgroundTransparency = math.clamp(a + 0.12, 0, 0.9)
-end
-
--- ==========================================
--- حالة المميزات (الاختفاء + Shoot murderer + الحماية)
--- ==========================================
 local invisible = false
-local invisHudVisible = false
-local invisLocked = false
-local invisScaleVal = 1.0
 local invisParts = {}
 local invisBusy = false
-local syncInvisMenuFn = nil
-local syncInvisLockFn = nil
 
-local shootHudVisible = true
-local shootLocked = false
-local shootScaleVal = 1.0
 local shootOffset = 2.8
 local offsetToPingMult = 1
 local instakillshoot = false
-local syncShootLockFn = nil
+
+local iconCardsVisible = true
+local iconCardsScaleVal = 1.0
+local iconCardsLocked = false
 
 local antiFlingOn = true
 local antiVoidOn = true
-local flyOn = false
-local flySpeed = 65
-local infJumpOn = false
-local walkSpeedOn = false
-local walkSpeedVal = 36
-local noclipOn = false
 
--- إعدادات تجميع العملات المدمجة
 local coinFarmOn = false
 local coinGlideSpeed = 27
 local coinMaxDistance = 400
@@ -468,91 +511,35 @@ local ignoredCoins = {}
 local coinSavedCollide = {}
 local farmWallPassActive = false
 local coinGlidingNow = false
-local syncCoinFarmFn = nil
+
+local autoTpInnocentOn = false
+local autoTpInnocentDelay = 2.0
 
 local busyTask = false
 local lastSafeMapCf = nil
 local lastOutOfMapAlert = 0
-local syncFlyFn, syncInfJumpFn, syncSpeedFn, syncNoclipFn = nil, nil, nil, nil
 
--- زر الاختفاء العائم
-local invW, invH = 180, 44
-local initX, initY = getSafeBounds(invW, invH)
+local function isAlive(plr)
+	if not plr or plr == player or plr.Parent ~= Players then return false end
+	local c = plr.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	return h and r and h.Health > 0 and h:GetState() ~= Enum.HumanoidStateType.Dead
+end
 
-local InvisFloatBtn = Instance.new("TextButton")
-InvisFloatBtn.Name = "InvisFloatBtn"
-InvisFloatBtn.Size = UDim2.fromOffset(invW, invH)
-InvisFloatBtn.Position = UDim2.fromOffset(initX, initY)
-InvisFloatBtn.BackgroundColor3 = Theme.AccentRed
-InvisFloatBtn.Text = "الاختفاء: مغلق"
-InvisFloatBtn.TextColor3 = Theme.TextPrimary
-InvisFloatBtn.TextSize = 14
-InvisFloatBtn.Font = Enum.Font.GothamBlack
-InvisFloatBtn.Active = true
-InvisFloatBtn.Visible = false
-InvisFloatBtn.ZIndex = 240
-InvisFloatBtn.Parent = ScreenGui
-round(InvisFloatBtn, 12)
-stroke(InvisFloatBtn, Theme.ActiveAccent, 1.6, true)
-
-local invUiScale = Instance.new("UIScale")
-invUiScale.Scale = invisScaleVal
-invUiScale.Parent = InvisFloatBtn
-
--- زر Shoot murderer العائم
-local shootW, shootH = 176, 42
-local sInitX, sInitY = getSafeBounds(shootW, shootH)
-
-local ShootFloatBtn = Instance.new("TextButton")
-ShootFloatBtn.Name = "ShootFloatBtn"
-ShootFloatBtn.Size = UDim2.fromOffset(shootW, shootH)
-ShootFloatBtn.Position = UDim2.fromOffset(sInitX, math.min(sInitY + 56, 500))
-ShootFloatBtn.BackgroundColor3 = Theme.HeaderBg
-ShootFloatBtn.BackgroundTransparency = 0.12
-ShootFloatBtn.Text = "Shoot murderer"
-ShootFloatBtn.TextColor3 = Theme.TextPrimary
-ShootFloatBtn.TextSize = 13
-ShootFloatBtn.Font = Enum.Font.GothamBlack
-ShootFloatBtn.Active = true
-ShootFloatBtn.Visible = shootHudVisible
-ShootFloatBtn.ZIndex = 242
-ShootFloatBtn.Parent = ScreenGui
-round(ShootFloatBtn, 12)
-stroke(ShootFloatBtn, Theme.ActiveAccent, 1.6, true)
-
-local shootUiScale = Instance.new("UIScale")
-shootUiScale.Scale = shootScaleVal
-shootUiScale.Parent = ShootFloatBtn
-
-local function refreshShootBtn()
-	ShootFloatBtn.Visible = shootHudVisible
-	ShootFloatBtn.Text = shootLocked and "🔒 Shoot murderer" or "Shoot murderer"
-	if ShootFloatBtn.Visible then
-		clampFrame(ShootFloatBtn, shootW, shootH, shootUiScale.Scale)
+local function hasTool(plr, word)
+	if not plr then return false end
+	word = string.lower(word)
+	for _, box in ipairs({ plr.Character, plr:FindFirstChildOfClass("Backpack") }) do
+		if box then
+			for _, it in ipairs(box:GetChildren()) do
+				if it:IsA("Tool") and string.find(string.lower(it.Name), word, 1, true) then
+					return true
+				end
+			end
+		end
 	end
-end
-
-local function setShootBtnScale(newScale)
-	shootScaleVal = math.clamp(tonumber(newScale) or 1.0, 0.5, 2.0)
-	shootUiScale.Scale = shootScaleVal
-	clampFrame(ShootFloatBtn, shootW, shootH, shootScaleVal)
-end
-
-local function setInvisBtnScale(newScale)
-	invisScaleVal = math.clamp(tonumber(newScale) or 1.0, 0.5, 2.0)
-	invUiScale.Scale = invisScaleVal
-	clampFrame(InvisFloatBtn, invW, invH, invisScaleVal)
-end
-
-local function setInvisLockedState(locked)
-	invisLocked = (locked == true)
-	if type(syncInvisLockFn) == "function" then syncInvisLockFn(invisLocked) end
-end
-
-local function setShootLockedState(locked)
-	shootLocked = (locked == true)
-	refreshShootBtn()
-	if type(syncShootLockFn) == "function" then syncShootLockFn(shootLocked) end
+	return false
 end
 
 local function cacheInvisParts(char)
@@ -575,91 +562,24 @@ local function applyInvisAlpha(on)
 	end
 end
 
-local function refreshInvisBtn()
-	InvisFloatBtn.Visible = invisHudVisible
-	InvisFloatBtn.Text = invisible and "الاختفاء: مفعل" or "الاختفاء: مغلق"
-	InvisFloatBtn.BackgroundColor3 = invisible and Theme.AccentGreen or Theme.AccentRed
-	if InvisFloatBtn.Visible then
-		clampFrame(InvisFloatBtn, invW, invH, invUiScale.Scale)
-	end
-end
+local updateIconCardsVisualState
 
-local function setInvisible(on, showBtn)
+local function setInvisible(on)
+	local wasOn = invisible
 	invisible = (on == true)
-	if showBtn == true then
-		invisHudVisible = true
-	elseif showBtn == false and not invisible then
-		invisHudVisible = false
-	end
 	if player.Character then
 		if #invisParts == 0 then cacheInvisParts(player.Character) end
 		applyInvisAlpha(invisible)
 	end
-	refreshInvisBtn()
-	if type(syncInvisMenuFn) == "function" then
-		syncInvisMenuFn(invisible)
+	if invisible and not wasOn then
+		playLuxurySound("ToggleOn")
+	else
+		playLuxurySound("Click")
+	end
+	if updateIconCardsVisualState then
+		updateIconCardsVisualState()
 	end
 end
-
-local function makeDraggableButton(btn, w, h, getScaleFn, isLockedFn, onTapFn)
-	local dragInp = nil
-	local startMouse = Vector2.zero
-	local startBtnPos = Vector2.zero
-	local dragged = false
-
-	btn.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			if dragInp ~= nil then return end
-			dragInp = inp
-			dragged = false
-			startMouse = inp.Position
-			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-			startBtnPos = Vector2.new(
-				btn.Position.X.Scale * vp.X + btn.Position.X.Offset,
-				btn.Position.Y.Scale * vp.Y + btn.Position.Y.Offset
-			)
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(inp)
-		if dragInp and inp == dragInp and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
-			if isLockedFn and isLockedFn() then return end
-			local d = inp.Position - startMouse
-			if d.Magnitude > 10 then
-				dragged = true
-				local sc = getScaleFn and getScaleFn() or 1
-				local minX, maxX, minY, maxY = getSafeBounds(w * sc, h * sc)
-				btn.Position = UDim2.fromOffset(
-					math.clamp(startBtnPos.X + d.X, minX, maxX),
-					math.clamp(startBtnPos.Y + d.Y, minY, maxY)
-				)
-			end
-		end
-	end)
-
-	UserInputService.InputEnded:Connect(function(inp)
-		if dragInp and inp == dragInp then
-			local wasDragged = dragged
-			dragInp = nil
-			dragged = false
-			if not wasDragged and onTapFn then
-				onTapFn()
-			end
-		end
-	end)
-end
-
-makeDraggableButton(
-	InvisFloatBtn,
-	invW,
-	invH,
-	function() return invUiScale.Scale end,
-	function() return invisLocked end,
-	function()
-		setInvisible(not invisible, true)
-		notify(invisible and "تم تفعيل الاختفاء" or "تم إيقاف الاختفاء")
-	end
-)
 
 local function stepInvisible()
 	if not invisible or invisBusy then return end
@@ -681,30 +601,22 @@ local function stepInvisible()
 	invisBusy = false
 end
 
-local function isAlive(plr)
-	if not plr or plr == player or plr.Parent ~= Players then return false end
-	local c = plr.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	local r = c and c:FindFirstChild("HumanoidRootPart")
-	return h and r and h.Health > 0 and h:GetState() ~= Enum.HumanoidStateType.Dead
-end
-
 local function isPositionInsideMap(pos)
 	if not pos then return false end
-	return pos.Y > -70 and pos.Y < 500 and math.abs(pos.X) < 1500 and math.abs(pos.Z) < 1500
+	return pos.Y > -150 and pos.Y < 500 and math.abs(pos.X) < 1500 and math.abs(pos.Z) < 1500
 end
 
 local function findFallbackMapCFrame()
+	if lastSafeMapCf and isPositionInsideMap(lastSafeMapCf.Position) then
+		return CFrame.new(lastSafeMapCf.Position)
+	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= player and isAlive(plr) then
 			local oHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-			if oHrp and oHrp.Position.Y > -50 then
-				return oHrp.CFrame * CFrame.new(0, 2, 2)
+			if oHrp and isPositionInsideMap(oHrp.Position) then
+				return CFrame.new(oHrp.Position)
 			end
 		end
-	end
-	if lastSafeMapCf and isPositionInsideMap(lastSafeMapCf.Position) then
-		return lastSafeMapCf + Vector3.new(0, 2, 0)
 	end
 	for _, inst in ipairs(Workspace:GetDescendants()) do
 		if inst:IsA("SpawnLocation") and inst.Enabled then
@@ -717,11 +629,12 @@ end
 local function clearMotionVelocities(char, hrp)
 	if hrp and hrp.Parent then
 		for _, d in ipairs(hrp:GetChildren()) do
-			if d:IsA("BodyVelocity") or d:IsA("BodyGyro") or d:IsA("BodyAngularVelocity") or d:IsA("AngularVelocity") or d:IsA("BodyThrust") or d:IsA("BodyForce") then
+			if d:IsA("BodyVelocity") or d:IsA("BodyGyro") or d:IsA("BodyAngularVelocity") or d:IsA("AngularVelocity") or d:IsA("BodyThrust") or d:IsA("BodyForce") or d:IsA("AlignPosition") or d:IsA("AlignOrientation") or d:IsA("LinearVelocity") then
 				pcall(function() d:Destroy() end)
 			end
 		end
 		pcall(function()
+			hrp.Anchored = false
 			hrp.AssemblyLinearVelocity = Vector3.zero
 			hrp.AssemblyAngularVelocity = Vector3.zero
 		end)
@@ -738,45 +651,31 @@ local function clearMotionVelocities(char, hrp)
 	end
 end
 
-local function teleportToMap(targetCf, silent)
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not char or not hrp or not hum or hum.Health <= 0 then return false end
-
-	local dest = targetCf or findFallbackMapCFrame()
-	if not dest then return false end
-
-	coinGlidingNow = false
-	farmWallPassActive = false
-	for part, origState in pairs(coinSavedCollide) do
-		if part and part.Parent then
-			part.CanCollide = origState
-		end
-		coinSavedCollide[part] = nil
-	end
-
+-- ==========================================
+-- حماية من الفليق + منع السقوط العميق
+-- ==========================================
+local function returnAfterFling(char, hrp, anchorCf)
+	if not char or not char.Parent or not hrp or not hrp.Parent then return end
+	local targetCf = anchorCf or lastSafeMapCf
+	local hum = char:FindFirstChildOfClass("Humanoid")
 	pcall(function()
-		hum.PlatformStand = false
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		if Workspace.CurrentCamera then
+		if hum then hum.PlatformStand = false end
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		if targetCf then
+			char:PivotTo(targetCf)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+		end
+		if Workspace.CurrentCamera and hum then
+			Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 			Workspace.CurrentCamera.CameraSubject = hum
 		end
-		char:PivotTo(dest)
-		clearMotionVelocities(char, hrp)
 	end)
-
-	if not silent then
-		local now = os.clock()
-		if now - lastOutOfMapAlert >= 1.5 then
-			lastOutOfMapAlert = now
-			notify("طلعت برا الماب — تم إرجاعك للقيم فوراً")
-		end
-	end
-	return true
 end
 
 local function stepAntiFlingAndAntiVoid()
+	if busyTask then return end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -791,142 +690,26 @@ local function stepAntiFlingAndAntiVoid()
 		if hrp.AssemblyAngularVelocity.Magnitude > 22 then
 			hrp.AssemblyAngularVelocity = Vector3.zero
 		end
-		if not flyOn and not coinGlidingNow and hrp.AssemblyLinearVelocity.Magnitude > 180 then
+		if not coinGlidingNow and hrp.AssemblyLinearVelocity.Magnitude > 180 then
 			hrp.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
 
-	if not busyTask and not coinGlidingNow and hrp.AssemblyLinearVelocity.Magnitude < 65 and isPositionInsideMap(hrp.Position) then
+	if hrp.Position.Y > -150 and hrp.AssemblyLinearVelocity.Magnitude < 85 then
 		lastSafeMapCf = hrp.CFrame
 	end
 
-	if antiVoidOn and not busyTask and not isPositionInsideMap(hrp.Position) then
-		teleportToMap(findFallbackMapCFrame(), false)
-	end
-end
-
--- ==========================================
--- طيران + القفز المتتالي + سرعة الشخصية + اختراق الجدران + تجميع العملات
--- ==========================================
-local flyBv = nil
-local flyBg = nil
-
-local function stopFlyPhysics()
-	if flyBv then pcall(function() flyBv:Destroy() end) flyBv = nil end
-	if flyBg then pcall(function() flyBg:Destroy() end) flyBg = nil end
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum and hum.PlatformStand and not coinGlidingNow then
-		pcall(function() hum.PlatformStand = false end)
-	end
-end
-
-local function setFlyState(on)
-	flyOn = (on == true)
-	if not flyOn then stopFlyPhysics() end
-	if type(syncFlyFn) == "function" then syncFlyFn(flyOn) end
-end
-
-local function setInfJumpState(on)
-	infJumpOn = (on == true)
-	if type(syncInfJumpFn) == "function" then syncInfJumpFn(infJumpOn) end
-end
-
-UserInputService.JumpRequest:Connect(function()
-	if not infJumpOn or busyTask or flyOn or coinGlidingNow then return end
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 or hum.PlatformStand then return end
-	pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
-end)
-
-local function stepFly()
-	if not flyOn or busyTask then
-		stopFlyPhysics()
-		return
-	end
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local cam = Workspace.CurrentCamera
-	if not char or not hrp or not hum or not cam or hum.Health <= 0 then
-		stopFlyPhysics()
-		return
-	end
-
-	if not flyBv or not flyBv.Parent then
-		flyBv = Instance.new("BodyVelocity")
-		flyBv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-		flyBv.Velocity = Vector3.zero
-		flyBv.Parent = hrp
-	end
-	if not flyBg or not flyBg.Parent then
-		flyBg = Instance.new("BodyGyro")
-		flyBg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-		flyBg.P = 9000
-		flyBg.CFrame = cam.CFrame
-		flyBg.Parent = hrp
-	end
-
-	hum.PlatformStand = true
-	local moveDir = hum.MoveDirection
-	local vel = Vector3.zero
-	if moveDir.Magnitude > 0.05 then
-		local camLook = cam.CFrame.LookVector
-		local camRight = cam.CFrame.RightVector
-		local dir3D = (camLook * math.clamp(moveDir:Dot(camLook), -1, 1) + camRight * math.clamp(moveDir:Dot(camRight), -1, 1))
-		if dir3D.Magnitude > 0.01 then vel = dir3D.Unit * flySpeed end
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-		vel += Vector3.new(0, flySpeed, 0)
-	elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-		vel -= Vector3.new(0, flySpeed, 0)
-	end
-
-	flyBv.Velocity = vel
-	flyBg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + cam.CFrame.LookVector)
-end
-
-local function setWalkSpeedState(on)
-	walkSpeedOn = (on == true)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then pcall(function() hum.WalkSpeed = walkSpeedOn and walkSpeedVal or 16 end) end
-	if type(syncSpeedFn) == "function" then syncSpeedFn(walkSpeedOn) end
-end
-
-local function stepWalkSpeed()
-	if coinGlidingNow then return end
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then return end
-	if walkSpeedOn and hum.WalkSpeed ~= walkSpeedVal then
-		pcall(function() hum.WalkSpeed = walkSpeedVal end)
-	elseif not walkSpeedOn and hum.WalkSpeed > 24 then
-		pcall(function() hum.WalkSpeed = 16 end)
-	end
-end
-
-local function setNoclipState(on)
-	noclipOn = (on == true)
-	if not noclipOn and not farmWallPassActive and player.Character then
-		for _, p in ipairs(player.Character:GetDescendants()) do
-			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-				pcall(function() p.CanCollide = true end)
-			end
-		end
-	end
-	if type(syncNoclipFn) == "function" then syncNoclipFn(noclipOn) end
-end
-
-local function stepNoclip()
-	if (not noclipOn and not farmWallPassActive) or not player.Character then return end
-	for _, p in ipairs(player.Character:GetDescendants()) do
-		if p:IsA("BasePart") and p.CanCollide then
-			pcall(function() p.CanCollide = false end)
+	if antiVoidOn and hrp.Position.Y < -250 and lastSafeMapCf then
+		returnAfterFling(char, hrp, lastSafeMapCf)
+		local now = os.clock()
+		if now - lastOutOfMapAlert >= 1.5 then
+			lastOutOfMapAlert = now
 		end
 	end
 end
 
 -- ==========================================
--- تجميع العملات (سرعة 27 + اختراق جدران عند بدء التفريم)
+-- تجميع العملات
 -- ==========================================
 local function setFarmWallPass(char, enable)
 	if not char then return end
@@ -949,12 +732,10 @@ local function setFarmWallPass(char, enable)
 			end
 			coinSavedCollide[part] = nil
 		end
-		if not noclipOn then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					if part.Name == "Torso" or part.Name == "UpperTorso" or part.Name == "LowerTorso" or part.Name == "Head" then
-						part.CanCollide = true
-					end
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				if part.Name == "Torso" or part.Name == "UpperTorso" or part.Name == "LowerTorso" or part.Name == "Head" then
+					part.CanCollide = true
 				end
 			end
 		end
@@ -979,15 +760,18 @@ local function stopCoinFarmState(char, hrp, humanoid)
 end
 
 local function setCoinFarmState(on)
-	coinFarmOn = (on == true)
+	local nextState = (on == true)
+	if nextState and not coinFarmOn then
+		playLuxurySound("ToggleOn")
+	elseif not nextState and coinFarmOn then
+		playLuxurySound("Click")
+	end
+	coinFarmOn = nextState
 	if not coinFarmOn then
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		stopCoinFarmState(char, hrp, hum)
-	end
-	if type(syncCoinFarmFn) == "function" then
-		syncCoinFarmFn(coinFarmOn)
 	end
 end
 
@@ -1197,7 +981,7 @@ end
 
 task.spawn(function()
 	while true do
-		if coinFarmOn and not busyTask and not flyOn then
+		if coinFarmOn and not busyTask then
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			local humanoid = char and char:FindFirstChildOfClass("Humanoid")
@@ -1240,7 +1024,6 @@ local autoGrabOn = false
 local camAimHeadOn = false
 local lastKillT, lastGrabT = 0, 0
 local highlights = {}
-local rebuildInnocentListFn = nil
 
 pcall(function()
 	local rem = ReplicatedStorage:FindFirstChild("Remotes")
@@ -1252,21 +1035,6 @@ pcall(function()
 		end)
 	end
 end)
-
-local function hasTool(plr, word)
-	if not plr then return false end
-	word = string.lower(word)
-	for _, box in ipairs({ plr.Character, plr:FindFirstChildOfClass("Backpack") }) do
-		if box then
-			for _, it in ipairs(box:GetChildren()) do
-				if it:IsA("Tool") and string.find(string.lower(it.Name), word, 1, true) then
-					return true
-				end
-			end
-		end
-	end
-	return false
-end
 
 local function findMurderer()
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -1289,24 +1057,6 @@ local function findSheriff()
 		if typeof(v) == "table" and (v.Role == "Sheriff" or v.Role == "Hero") then
 			local p = Players:FindFirstChild(k)
 			if p and p ~= player then return p end
-		end
-	end
-	return nil
-end
-
-local function findSheriffThatsNotMe()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr == player then continue end
-		if hasTool(plr, "gun") or hasTool(plr, "revolver") then
-			return plr
-		end
-	end
-	for k, v in pairs(mm2Data) do
-		if typeof(v) == "table" and (v.Role == "Sheriff" or v.Role == "Hero") then
-			local p = Players:FindFirstChild(k)
-			if p and p ~= player then
-				return p
-			end
 		end
 	end
 	return nil
@@ -1343,13 +1093,33 @@ local function getAliveInnocents()
 	return list
 end
 
-local function teleportToPlayer(targetPlr)
+local function findNearestAlivePlayer()
+	local char = player.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not myHrp then return nil end
+
+	local bestPlr = nil
+	local bestDist = math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and isAlive(plr) then
+			local tHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			if tHrp then
+				local d = (tHrp.Position - myHrp.Position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPlr = plr
+				end
+			end
+		end
+	end
+	return bestPlr
+end
+
+local function teleportToPlayer(targetPlr, silent)
 	if not targetPlr or not isAlive(targetPlr) then
-		notify("اللاعب غير متاح حالياً")
 		return false
 	end
 	if busyTask then
-		notify("يوجد إجراء نشط حالياً")
 		return false
 	end
 	local char = player.Character
@@ -1360,36 +1130,281 @@ local function teleportToPlayer(targetPlr)
 		return false
 	end
 
-	stopFlyPhysics()
-	stopCoinFarmState(char, hrp, hum)
+	if coinFarmOn then
+		setCoinFarmState(false)
+	else
+		stopCoinFarmState(char, hrp, hum)
+	end
+
 	pcall(function()
+		hum.Sit = false
 		hum.PlatformStand = false
 		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 		if Workspace.CurrentCamera then
+			Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 			Workspace.CurrentCamera.CameraSubject = hum
 		end
-		char:PivotTo(tHrp.CFrame * CFrame.new(0, 0.5, 2.5))
+		local destPos = tHrp.Position
+		hrp.CFrame = CFrame.new(destPos)
+		char:PivotTo(CFrame.new(destPos))
 		clearMotionVelocities(char, hrp)
 		if isPositionInsideMap(hrp.Position) then
 			lastSafeMapCf = hrp.CFrame
 		end
 	end)
-	notify("تم الانتقال إلى البريء: " .. targetPlr.DisplayName)
+
 	return true
 end
 
-local function teleportToRandomInnocent()
+local function teleportToRandomInnocent(silent)
 	local list = getAliveInnocents()
 	if #list == 0 then
-		notify("لا يوجد أبرياء أحياء حالياً")
-		return
+		return nil
 	end
 	local chosen = list[math.random(1, #list)]
-	teleportToPlayer(chosen)
+	if teleportToPlayer(chosen, silent) then
+		return chosen
+	end
+	return nil
 end
 
 -- ==========================================
--- Shoot murderer
+-- فليق القاتل والشريف مع دوران أثناء الفليق (miniFling)
+-- ==========================================
+local function miniFling(playerToFling, roleLabel)
+	if not playerToFling or not isAlive(playerToFling) then
+		return
+	end
+	if busyTask then
+		return
+	end
+
+	local localplayer = player
+	local Targets = { playerToFling }
+	local env = (getgenv and getgenv()) or _G
+	env.FPDH = env.FPDH or Workspace.FallenPartsDestroyHeight
+
+	busyTask = true
+	if coinFarmOn then
+		setCoinFarmState(false)
+	else
+		stopCoinFarmState(
+			localplayer.Character,
+			localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart"),
+			localplayer.Character and localplayer.Character:FindFirstChildOfClass("Humanoid")
+		)
+	end
+
+	local prevAntiFling = antiFlingOn
+	antiFlingOn = false
+
+	local anchorReturnCf = nil
+	if localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart") then
+		anchorReturnCf = localplayer.Character.HumanoidRootPart.CFrame
+	end
+
+	local function cleanupFlingSpin(char, hrp)
+		if hrp and hrp.Parent then
+			for _, d in ipairs(hrp:GetChildren()) do
+				if d:IsA("BodyAngularVelocity") or d:IsA("AngularVelocity") or d:IsA("BodyVelocity") then
+					pcall(function() d:Destroy() end)
+				end
+			end
+			pcall(function()
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				hrp.RotVelocity = Vector3.zero
+			end)
+		end
+		if char then
+			for _, p in ipairs(char:GetDescendants()) do
+				if p:IsA("BasePart") then
+					pcall(function()
+						p.AssemblyAngularVelocity = Vector3.zero
+						p.RotVelocity = Vector3.zero
+					end)
+				end
+			end
+		end
+	end
+
+	local function SkidFling(TargetPlayer)
+		local Character = localplayer.Character
+		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+		local RootPart = Humanoid and Humanoid.RootPart
+
+		local TCharacter = TargetPlayer and TargetPlayer.Character
+		if not TCharacter then
+			return
+		end
+
+		local THumanoid = TCharacter:FindFirstChildOfClass("Humanoid")
+		local TRootPart = THumanoid and THumanoid.RootPart
+		local THead = TCharacter:FindFirstChild("Head")
+		local Accessory = TCharacter:FindFirstChildOfClass("Accessory")
+		local Handle = Accessory and Accessory:FindFirstChild("Handle")
+
+		if Character and Humanoid and RootPart then
+			if RootPart.Velocity.Magnitude < 50 then
+				env.OldPos = RootPart.CFrame
+			end
+
+			if THead then
+				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = THead end
+			elseif not THead and Handle then
+				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = Handle end
+			elseif THumanoid and TRootPart then
+				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = THumanoid end
+			end
+
+			if not TCharacter:FindFirstChildWhichIsA("BasePart") then
+				return
+			end
+
+			pcall(function() Workspace.FallenPartsDestroyHeight = 0 / 0 end)
+			pcall(function() Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
+
+			local BV = Instance.new("BodyVelocity")
+			BV.Name = "EpixVel"
+			BV.Parent = RootPart
+			BV.Velocity = Vector3.new(9e8, 9e8, 9e8)
+			BV.MaxForce = Vector3.new(1 / 0, 1 / 0, 1 / 0)
+
+			local BAV = Instance.new("BodyAngularVelocity")
+			BAV.Name = "MaherFlingSpin"
+			BAV.Parent = RootPart
+			BAV.AngularVelocity = Vector3.new(0, 9e8, 0)
+			BAV.MaxTorque = Vector3.new(1 / 0, 1 / 0, 1 / 0)
+			BAV.P = 1e6
+
+			local spinAngle = 0
+			local spinSpeed = 45
+
+			local function FPos(BasePart, Pos, Ang)
+				pcall(function()
+					spinAngle = (spinAngle + spinSpeed * 0.03) % (math.pi * 2)
+					local spinCf = CFrame.Angles(spinAngle * 0.65, spinAngle, spinAngle * 0.35)
+					local finalCf = CFrame.new(BasePart.Position) * Pos * Ang * spinCf
+					RootPart.CFrame = finalCf
+					Character:SetPrimaryPartCFrame(finalCf)
+					RootPart.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+					RootPart.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
+					RootPart.AssemblyAngularVelocity = Vector3.new(0, 950, 0)
+				end)
+			end
+
+			local function SFBasePart(BasePart)
+				local TimeToWait = 2
+				local Time = tick()
+				local Angle = 0
+				repeat
+					if RootPart and THumanoid then
+						if BasePart.Velocity.Magnitude < 50 then
+							Angle = Angle + 120
+							FPos(BasePart, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(2.25, 1.5, -2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(-2.25, -1.5, 2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
+							task.wait()
+						else
+							Angle = Angle + 140
+							FPos(BasePart, CFrame.new(0, 1.5, THumanoid.WalkSpeed), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, -1.5, -THumanoid.WalkSpeed), CFrame.Angles(0, math.rad(Angle), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, 1.5, THumanoid.WalkSpeed), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, -1.5, -TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(0, math.rad(Angle), 0))
+							task.wait()
+							FPos(BasePart, CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
+							task.wait()
+						end
+					else
+						break
+					end
+				until BasePart.Velocity.Magnitude > 500
+					or BasePart.Parent ~= TargetPlayer.Character
+					or TargetPlayer.Parent ~= Players
+					or TargetPlayer.Character ~= TCharacter
+					or THumanoid.Sit
+					or Humanoid.Health <= 0
+					or tick() > Time + TimeToWait
+			end
+
+			if TRootPart and THead then
+				if (TRootPart.CFrame.p - THead.CFrame.p).Magnitude > 5 then
+					SFBasePart(THead)
+				else
+					SFBasePart(TRootPart)
+				end
+			elseif TRootPart and not THead then
+				SFBasePart(TRootPart)
+			elseif not TRootPart and THead then
+				SFBasePart(THead)
+			elseif not TRootPart and not THead and Accessory and Handle then
+				SFBasePart(Handle)
+			end
+
+			cleanupFlingSpin(Character, RootPart)
+			pcall(function() Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
+			if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = Humanoid end
+
+			local returnTarget = env.OldPos or anchorReturnCf
+			if returnTarget then
+				local guard = 0
+				repeat
+					guard = guard + 1
+					pcall(function()
+						RootPart.CFrame = returnTarget * CFrame.new(0, 0.5, 0)
+						Character:SetPrimaryPartCFrame(returnTarget * CFrame.new(0, 0.5, 0))
+						Humanoid:ChangeState("GettingUp")
+						for _, x in ipairs(Character:GetChildren()) do
+							if x:IsA("BasePart") then
+								x.Velocity, x.RotVelocity = Vector3.zero, Vector3.zero
+								x.AssemblyAngularVelocity = Vector3.zero
+							end
+						end
+					end)
+					task.wait()
+				until (RootPart.Position - returnTarget.p).Magnitude < 25 or guard > 60
+				if isPositionInsideMap(RootPart.Position) then
+					lastSafeMapCf = RootPart.CFrame
+				end
+			end
+			pcall(function() Workspace.FallenPartsDestroyHeight = env.FPDH or Workspace.FallenPartsDestroyHeight end)
+		end
+	end
+
+	pcall(function()
+		SkidFling(Targets[1])
+	end)
+
+	antiFlingOn = prevAntiFling
+	busyTask = false
+end
+
+local function flingMurderer()
+	local murderer = findMurderer()
+	if not murderer then return end
+	miniFling(murderer, "Murderer")
+end
+
+local function flingSheriff()
+	local sheriff = findSheriff()
+	if not sheriff then return end
+	miniFling(sheriff, "Sheriff")
+end
+
+-- ==========================================
+-- Shoot murderer (ثابت على القاتل)
 -- ==========================================
 local function getPredictedPosition(targetPlayer, offset)
 	local char = targetPlayer and targetPlayer.Character
@@ -1423,16 +1438,10 @@ local function shootMurderer()
 	if not myChar then return end
 
 	local hasGunEquipped = hasTool(player, "gun") or hasTool(player, "revolver")
-	if not hasGunEquipped then
-		notify("You're not sheriff/hero or don't have the gun.")
-		return
-	end
+	if not hasGunEquipped then return end
 
-	local murderer = findMurderer() or findSheriffThatsNotMe()
-	if not murderer then
-		notify("No murderer (or sheriff) to shoot.")
-		return
-	end
+	local murderer = findMurderer()
+	if not murderer or not isAlive(murderer) then return end
 
 	local hum = myChar:FindFirstChildOfClass("Humanoid")
 	if not myChar:FindFirstChild("Gun") and not myChar:FindFirstChild("Revolver") then
@@ -1441,16 +1450,12 @@ local function shootMurderer()
 		if gunInBackpack and hum then
 			pcall(function() hum:EquipTool(gunInBackpack) end)
 		else
-			notify("You don't have the gun..?")
 			return
 		end
 	end
 
 	local murdererHRP = murderer.Character and murderer.Character:FindFirstChild("HumanoidRootPart")
-	if not murdererHRP then
-		notify("Could not find the murderer's HumanoidRootPart.")
-		return
-	end
+	if not murdererHRP then return end
 
 	local predictedPosition = getPredictedPosition(murderer, shootOffset)
 
@@ -1468,228 +1473,17 @@ local function shootMurderer()
 		}
 	end
 
-	local gun = myChar:FindFirstChild("Gun") or myChar:FindFirstChild("Revolver") or myChar:WaitForChild("Gun", 2)
-	local shootRemote = gun and gun:FindFirstChild("Shoot")
+	local gun = myChar:FindFirstChild("Gun") or myChar:FindFirstChild("Revolver") or myChar:FindFirstChildWhichIsA("Tool")
+	local shootRemote = gun and (gun:FindFirstChild("Shoot") or gun:FindFirstChildWhichIsA("RemoteEvent", true))
 	if shootRemote and shootRemote:IsA("RemoteEvent") then
-		shootRemote:FireServer(unpack(args))
-		notify("تم إطلاق النار على القاتل: " .. murderer.DisplayName)
-	else
-		notify("لم يتم العثور على ريموت الإطلاق (Shoot)")
-	end
-end
-
-makeDraggableButton(
-	ShootFloatBtn,
-	shootW,
-	shootH,
-	function() return shootUiScale.Scale end,
-	function() return shootLocked end,
-	function()
-		shootMurderer()
-	end
-)
-
--- ==========================================
--- فليق القاتل والشريف (مع إصلاح التعليق والعودة النظيفة داخل القيم)
--- ==========================================
-local function miniFling(playerToFling, roleLabel)
-	if not playerToFling or not isAlive(playerToFling) then
-		notify("لا يوجد " .. (roleLabel or "هدف") .. " حي حالياً")
-		return
-	end
-	if busyTask then
-		notify("يوجد إجراء نشط حالياً")
-		return
-	end
-
-	local localplayer = player
-	local Targets = { playerToFling }
-	local env = (getgenv and getgenv()) or _G
-	env.FPDH = env.FPDH or Workspace.FallenPartsDestroyHeight
-	env.OldPos = nil
-
-	busyTask = true
-	stopFlyPhysics()
-	stopCoinFarmState(localplayer.Character, localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart"), localplayer.Character and localplayer.Character:FindFirstChildOfClass("Humanoid"))
-
-	local anchorReturnCf = nil
-	if localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart") then
-		anchorReturnCf = localplayer.Character.HumanoidRootPart.CFrame
-	end
-
-	local function SkidFling(TargetPlayer)
-		local Character = localplayer.Character
-		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
-		local RootPart = Humanoid and Humanoid.RootPart
-
-		local TCharacter = TargetPlayer and TargetPlayer.Character
-		if not TCharacter then
-			notify("No valid character of said target player. May have died.")
-			return
-		end
-
-		local THumanoid = TCharacter:FindFirstChildOfClass("Humanoid")
-		local TRootPart = THumanoid and THumanoid.RootPart
-		local THead = TCharacter:FindFirstChild("Head")
-		local Accessory = TCharacter:FindFirstChildOfClass("Accessory")
-		local Handle = Accessory and Accessory:FindFirstChild("Handle")
-
-		if Character and Humanoid and RootPart then
-			env.OldPos = RootPart.CFrame
-			anchorReturnCf = RootPart.CFrame
-
-			if THead then
-				Workspace.CurrentCamera.CameraSubject = THead
-			elseif not THead and Handle then
-				Workspace.CurrentCamera.CameraSubject = Handle
-			elseif THumanoid and TRootPart then
-				Workspace.CurrentCamera.CameraSubject = THumanoid
-			end
-
-			if not TCharacter:FindFirstChildWhichIsA("BasePart") then
-				return
-			end
-
-			local function FPos(BasePart, Pos, Ang)
-				RootPart.CFrame = CFrame.new(BasePart.Position) * Pos * Ang
-				Character:SetPrimaryPartCFrame(CFrame.new(BasePart.Position) * Pos * Ang)
-				RootPart.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
-				RootPart.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
-			end
-
-			local function SFBasePart(BasePart)
-				local TimeToWait = 1.6
-				local Time = tick()
-				local Angle = 0
-				repeat
-					if RootPart and THumanoid then
-						if BasePart.Velocity.Magnitude < 50 then
-							Angle = Angle + 100
-							FPos(BasePart, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(2.25, 1.5, -2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(-2.25, -1.5, 2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), 0, 0))
-							task.wait()
-						else
-							FPos(BasePart, CFrame.new(0, 1.5, THumanoid.WalkSpeed), CFrame.Angles(math.rad(90), 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, -THumanoid.WalkSpeed), CFrame.Angles(0, 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(math.rad(90), 0, 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, -TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(0, 0, 0))
-							task.wait()
-						end
-					else
-						break
-					end
-				until BasePart.Velocity.Magnitude > 500
-					or BasePart.Parent ~= TargetPlayer.Character
-					or TargetPlayer.Parent ~= Players
-					or TargetPlayer.Character ~= TCharacter
-					or THumanoid.Sit
-					or Humanoid.Health <= 0
-					or tick() > Time + TimeToWait
-			end
-
-			Workspace.FallenPartsDestroyHeight = 0 / 0
-
-			local BV = Instance.new("BodyVelocity")
-			BV.Name = "EpixVel"
-			BV.Parent = RootPart
-			BV.Velocity = Vector3.new(9e8, 9e8, 9e8)
-			BV.MaxForce = Vector3.new(1 / 0, 1 / 0, 1 / 0)
-
-			Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
-
-			if TRootPart and THead then
-				if (TRootPart.CFrame.p - THead.CFrame.p).Magnitude > 5 then
-					SFBasePart(THead)
-				else
-					SFBasePart(TRootPart)
-				end
-			elseif TRootPart and not THead then
-				SFBasePart(TRootPart)
-			elseif not TRootPart and THead then
-				SFBasePart(THead)
-			elseif not TRootPart and not THead and Accessory and Handle then
-				SFBasePart(Handle)
-			else
-				notify("Can't find a proper part of target player to fling.")
-			end
-
-			if BV and BV.Parent then BV:Destroy() end
-			Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
-			Humanoid.PlatformStand = false
-			Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-			Workspace.CurrentCamera.CameraSubject = Humanoid
-			Workspace.FallenPartsDestroyHeight = env.FPDH or Workspace.FallenPartsDestroyHeight
-
-			local returnTarget = (anchorReturnCf and isPositionInsideMap(anchorReturnCf.Position) and anchorReturnCf)
-				or (env.OldPos and isPositionInsideMap(env.OldPos.Position) and env.OldPos)
-				or findFallbackMapCFrame()
-
-			if returnTarget and RootPart and RootPart.Parent then
-				local safeDest = returnTarget * CFrame.new(0, 2, 0)
-				Character:PivotTo(safeDest)
-				clearMotionVelocities(Character, RootPart)
-			end
-		else
-			notify("No valid character of said target player. May have died.")
-		end
-	end
-
-	pcall(function()
-		SkidFling(Targets[1])
-	end)
-
-	local charAfter = localplayer.Character
-	local hrpAfter = charAfter and charAfter:FindFirstChild("HumanoidRootPart")
-	local humAfter = charAfter and charAfter:FindFirstChildOfClass("Humanoid")
-	if humAfter then
 		pcall(function()
-			humAfter.PlatformStand = false
-			humAfter:ChangeState(Enum.HumanoidStateType.GettingUp)
-			if Workspace.CurrentCamera then
-				Workspace.CurrentCamera.CameraSubject = humAfter
-			end
+			shootRemote:FireServer(unpack(args))
 		end)
 	end
-	if charAfter and hrpAfter then
-		clearMotionVelocities(charAfter, hrpAfter)
-		if not isPositionInsideMap(hrpAfter.Position) then
-			local dest = (anchorReturnCf and isPositionInsideMap(anchorReturnCf.Position) and anchorReturnCf) or findFallbackMapCFrame()
-			charAfter:PivotTo(dest)
-			clearMotionVelocities(charAfter, hrpAfter)
-		end
-	end
-
-	busyTask = false
-end
-
-local function flingMurderer()
-	local murderer = findMurderer()
-	if not murderer then
-		notify("No murderer to fling.")
-		return
-	end
-	miniFling(murderer, "القاتل")
-end
-
-local function flingSheriff()
-	local sheriff = findSheriff()
-	if not sheriff then
-		notify("No sheriff/hero to fling.")
-		return
-	end
-	miniFling(sheriff, "الشريف")
 end
 
 -- ==========================================
--- توجيه الكاميرا نحو رأس القاتل + إطلاق الشريف + ESP + السلاح
+-- توجيه الكاميرا نحو رأس القاتل + إطلاق الشريف + ESP + السلاح + رمي السكين
 -- ==========================================
 local function getMurdererHeadTarget()
 	local mPlr = getMurderer()
@@ -1713,15 +1507,9 @@ local function applyFixedHeadCamera(targetPos)
 end
 
 local function aimCameraAtMurdererHead(silent)
-	local targetPos, mPlr = getMurdererHeadTarget()
-	if not targetPos then
-		if not silent then notify("لا يوجد قاتل نشط للتصويب على رأسه") end
-		return false
-	end
-	if applyFixedHeadCamera(targetPos) and not silent then
-		notify("تم تثبيت الكاميرا على رأس القاتل: " .. (mPlr and mPlr.DisplayName or ""))
-	end
-	return true
+	local targetPos, _ = getMurdererHeadTarget()
+	if not targetPos then return false end
+	return applyFixedHeadCamera(targetPos)
 end
 
 local function equipSheriffGun(char)
@@ -1735,7 +1523,7 @@ local function equipSheriffGun(char)
 	if bp then
 		for _, it in ipairs(bp:GetChildren()) do
 			if it:IsA("Tool") and (string.find(string.lower(it.Name), "gun", 1, true) or string.find(string.lower(it.Name), "revolver", 1, true)) then
-				if hum then pcall(function() hum:EquipTool(it) end) else it.Parent = char end
+				if hum then pcall(function() hum:EquipTool(it) end) else pcall(function() it.Parent = char end) end
 				return it
 			end
 		end
@@ -1745,19 +1533,13 @@ end
 
 local function fireSheriffAtMurdererHead(silent)
 	if busyTask then return false end
-	local headAimPos, mPlr = getMurdererHeadTarget()
-	if not headAimPos then
-		if not silent then notify("لا يوجد قاتل نشط حالياً") end
-		return false
-	end
+	local headAimPos, _ = getMurdererHeadTarget()
+	if not headAimPos then return false end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not char or not hum or hum.Health <= 0 then return false end
 	local gun = equipSheriffGun(char)
-	if not gun then
-		if not silent then notify("أداة الشريف غير متوفرة معك") end
-		return false
-	end
+	if not gun then return false end
 
 	pcall(function()
 		local cam = Workspace.CurrentCamera
@@ -1771,18 +1553,17 @@ local function fireSheriffAtMurdererHead(silent)
 				end
 			end
 		end
-		gun:Activate()
+		pcall(function() gun:Activate() end)
 		if VirtualInputManager and cam then
 			local vp = cam.ViewportSize
-			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 0)
-			task.wait(0.025)
-			VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 0)
+			pcall(function()
+				VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 0)
+				task.wait(0.025)
+				VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 0)
+			end)
 		end
 	end)
 
-	if not silent then
-		notify("تم التصويب على رأس القاتل والإطلاق: " .. (mPlr and mPlr.DisplayName or ""))
-	end
 	return true
 end
 
@@ -1817,7 +1598,7 @@ local function updateEsp()
 							h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 							h.FillTransparency = 0.45
 							h.OutlineTransparency = 0.05
-							h.Parent = ScreenGui
+							h.Parent = FloatGui
 							return h
 						end)
 						if ok and newHl then
@@ -1862,24 +1643,17 @@ end
 
 local function grabGunReturn(silent)
 	if busyTask then return end
-	if hasTool(player, "gun") or hasTool(player, "revolver") then
-		if not silent then notify("السلاح معك بالفعل") end
-		return
-	end
+	if hasTool(player, "gun") or hasTool(player, "revolver") then return end
 	local gp = findGunPart()
-	if not gp then
-		if not silent then notify("لا يوجد سلاح ساقط حالياً") end
-		return
-	end
+	if not gp then return end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not char or not hrp or not hum or hum.Health <= 0 then return end
 
 	busyTask = true
-	stopFlyPhysics()
 	stopCoinFarmState(char, hrp, hum)
-	local backCf = isPositionInsideMap(hrp.Position) and hrp.CFrame or findFallbackMapCFrame()
+	local backCf = hrp.CFrame
 	pcall(function()
 		for _ = 1, 4 do
 			local target = findGunPart()
@@ -1896,15 +1670,9 @@ local function grabGunReturn(silent)
 			if hasTool(player, "gun") or hasTool(player, "revolver") then break end
 			task.wait(0.05)
 		end
-		if char.Parent and hrp.Parent then
-			char:PivotTo(backCf)
-			clearMotionVelocities(char, hrp)
-		end
+		returnAfterFling(char, hrp, backCf)
 	end)
 	busyTask = false
-	if not silent then
-		notify((hasTool(player, "gun") or hasTool(player, "revolver")) and "تم التقاط السلاح والرجوع لمكانك" or "تمت المحاولة والرجوع لمكانك")
-	end
 end
 
 local function equipKnife(char)
@@ -1916,12 +1684,95 @@ local function equipKnife(char)
 	if bp then
 		for _, it in ipairs(bp:GetChildren()) do
 			if it:IsA("Tool") and string.find(string.lower(it.Name), "knife", 1, true) then
-				if hum then pcall(function() hum:EquipTool(it) end) else it.Parent = char end
+				if hum then
+					pcall(function() hum:EquipTool(it) end)
+				else
+					pcall(function() it.Parent = char end)
+				end
 				return it
 			end
 		end
 	end
 	return nil
+end
+
+local function getTargetBellyPart(targetChar)
+	if not targetChar then return nil end
+	return targetChar:FindFirstChild("HumanoidRootPart")
+		or targetChar:FindFirstChild("UpperTorso")
+		or targetChar:FindFirstChild("Torso")
+		or targetChar:FindFirstChild("LowerTorso")
+end
+
+local function throwKnifeAtNearest()
+	local targetPlr = findNearestAlivePlayer()
+	if not targetPlr then return false end
+
+	local char = player.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	local tChar = targetPlr.Character
+	local bellyPart = getTargetBellyPart(tChar)
+	if not char or not myHrp or not bellyPart then return false end
+
+	local knife = equipKnife(char)
+	if not knife then return false end
+
+	local bellyPos = bellyPart.Position - Vector3.new(0, 0.15, 0)
+	local handPart = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or myHrp
+	local originPos = handPart.Position
+	local originCf = CFrame.new(originPos, bellyPos)
+	local bellyCf = CFrame.new(bellyPos)
+
+	pcall(function()
+		local throwRemote = knife:FindFirstChild("Throw", true)
+			or knife:FindFirstChild("Toss", true)
+			or knife:FindFirstChild("KnifeThrow", true)
+
+		if throwRemote and throwRemote:IsA("RemoteEvent") then
+			pcall(function() throwRemote:FireServer(originCf, bellyCf) end)
+			pcall(function() throwRemote:FireServer(originPos, bellyPos) end)
+			pcall(function() throwRemote:FireServer(bellyCf) end)
+			pcall(function() throwRemote:FireServer(bellyPos) end)
+		end
+
+		local knifeEvents = knife:FindFirstChild("KnifeEvents", true) or knife:FindFirstChild("KnifeServer", true)
+		if knifeEvents then
+			for _, ev in ipairs(knifeEvents:GetDescendants()) do
+				if ev:IsA("RemoteEvent") then
+					pcall(function() ev:FireServer("Throw", originCf, bellyCf) end)
+					pcall(function() ev:FireServer(originCf, bellyCf) end)
+					pcall(function() ev:FireServer(originPos, bellyPos) end)
+				end
+			end
+		end
+
+		for _, d in ipairs(knife:GetDescendants()) do
+			if d:IsA("RemoteEvent") then
+				local n = string.lower(d.Name)
+				if string.find(n, "throw", 1, true) or string.find(n, "toss", 1, true) or string.find(n, "knife", 1, true) then
+					pcall(function() d:FireServer(originCf, bellyCf) end)
+					pcall(function() d:FireServer(originPos, bellyPos) end)
+					pcall(function() d:FireServer(bellyCf) end)
+					pcall(function() d:FireServer(bellyPos) end)
+				end
+			end
+		end
+
+		local remFolder = ReplicatedStorage:FindFirstChild("Remotes")
+		if remFolder then
+			for _, ev in ipairs(remFolder:GetDescendants()) do
+				if ev:IsA("RemoteEvent") then
+					local en = string.lower(ev.Name)
+					if string.find(en, "throw", 1, true) or string.find(en, "toss", 1, true) or string.find(en, "knife", 1, true) then
+						pcall(function() ev:FireServer(originCf, bellyCf) end)
+						pcall(function() ev:FireServer(originPos, bellyPos) end)
+					end
+				end
+			end
+		end
+	end)
+
+	return true
 end
 
 local function strikeWithKnife(char, knife, tHrp)
@@ -1943,24 +1794,17 @@ end
 
 local function killAllNow()
 	if busyTask then return end
-	if not isLocalMurderer() then
-		notify("قتل الكل يعمل فقط عندما تكون قاتلاً")
-		return
-	end
+	if not isLocalMurderer() then return end
 	local char = player.Character
 	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not char or not myHrp or not hum or hum.Health <= 0 then return end
 	local knife = equipKnife(char)
-	if not knife then
-		notify("السكين غير متوفرة")
-		return
-	end
+	if not knife then return end
 
 	busyTask = true
-	stopFlyPhysics()
 	stopCoinFarmState(char, myHrp, hum)
-	local startCf = isPositionInsideMap(myHrp.Position) and myHrp.CFrame or findFallbackMapCFrame()
+	local startCf = myHrp.CFrame
 	pcall(function()
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if isAlive(plr) then
@@ -1974,604 +1818,852 @@ local function killAllNow()
 				end
 			end
 		end
-		if char.Parent and myHrp.Parent then
-			char:PivotTo(startCf)
-			clearMotionVelocities(char, myHrp)
-		end
+		returnAfterFling(char, myHrp, startCf)
 	end)
 	busyTask = false
-	notify("تم تنفيذ قتل الكل")
 end
 
 -- ==========================================
--- 2) بناء الأقسام الجانبية والبطاقات
+-- الأزرار الوردية المستقلة بتصميم بصري مخصص لكل ميزة
 -- ==========================================
-local tabs = {}
-local currentTab = nil
-local currentPage = nil
-local allCards = {}
-local toggleRefreshers = {}
+local IconCardsGui = Instance.new("ScreenGui")
+IconCardsGui.Name = "MaherIconCardsGui"
+IconCardsGui.DisplayOrder = 225
+IconCardsGui.IgnoreGuiInset = true
+IconCardsGui.ResetOnSpawn = false
+IconCardsGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+IconCardsGui.Parent = parentGui
 
-refreshAllVisualsFn = function()
-	if currentTab and currentTab.btn then
-		currentTab.btn.BackgroundColor3 = Theme.ControlBg
-		currentTab.btn.TextColor3 = Theme.TextPrimary
-	end
-	for _, fn in ipairs(toggleRefreshers) do
-		if typeof(fn) == "function" then pcall(fn) end
-	end
-end
+local cardW, cardH = 72, 72
+local cBaseX, cBaseY = getSafeBounds(cardW, cardH)
 
-local function recalcScroll()
-	if not currentPage or not currentPage.layout then return end
-	local totalH = currentPage.layout.AbsoluteContentSize.Y
-	currentPage.holder.Size = UDim2.new(1, -6, 0, totalH + 18)
-	CardsScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(totalH + 28, 220))
-	CardsScroll.CanvasPosition = Vector2.zero
-end
+local iconCardsConfig = {
+	{
+		name = "FlingMurdCard",
+		styleMode = "SkullWord",
+		wordText = "MURDER",
+		skullGlyph = "☠",
+		skullColor = Color3.fromRGB(235, 35, 55),
+		wordColor = Color3.fromRGB(255, 245, 248),
+		strokeColor = Theme.PinkBorder,
+		offsetIndex = 0,
+		getLabel = function() return tr("CardFlingMurd") end,
+		onClick = function() flingMurderer() end,
+	},
+	{
+		name = "FlingSherCard",
+		styleMode = "SkullWord",
+		wordText = "SHERIFF",
+		skullGlyph = "☠",
+		skullColor = Color3.fromRGB(45, 145, 255),
+		wordColor = Color3.fromRGB(240, 248, 255),
+		strokeColor = Theme.PinkBorder,
+		offsetIndex = 1,
+		getLabel = function() return tr("CardFlingSher") end,
+		onClick = function() flingSheriff() end,
+	},
+	{
+		name = "InvisCard",
+		styleMode = "HiddenPerson",
+		strokeColor = Theme.PinkBorder,
+		offsetIndex = 2,
+		getLabel = function() return invisible and tr("CardInvisOn") or tr("CardInvisOff") end,
+		onClick = function() setInvisible(not invisible) end,
+	},
+	{
+		name = "ShootMurdCard",
+		styleMode = "GunArt",
+		strokeColor = Theme.PinkBorder,
+		offsetIndex = 3,
+		getLabel = function() return tr("CardShootMurd") end,
+		onClick = function() shootMurderer() end,
+	},
+	{
+		name = "ThrowKnifeCard",
+		styleMode = "KnifeArt",
+		strokeColor = Theme.PinkBorder,
+		offsetIndex = 4,
+		getLabel = function() return tr("CardThrowKnife") end,
+		onClick = function() throwKnifeAtNearest() end,
+	},
+}
 
-local function applySearchFilter()
-	local q = string.lower(string.gsub(SearchInput.Text or "", "^%s*(.-)%s*$", "%1"))
-	for _, item in ipairs(allCards) do
-		if item.page == currentPage and item.card and item.card.Parent then
-			item.card.Visible = (q == "") or (string.find(string.lower(item.key), q, 1, true) ~= nil)
-		end
-	end
-	recalcScroll()
-end
+local cardRefs = {}
 
-SearchInput:GetPropertyChangedSignal("Text"):Connect(applySearchFilter)
+local function buildCardVisualArt(box, cfg)
+	local artHolder = Instance.new("Frame")
+	artHolder.Name = "CardArt"
+	artHolder.Size = UDim2.new(1, -8, 0, 44)
+	artHolder.Position = UDim2.new(0.5, 0, 0.40, 0)
+	artHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	artHolder.BackgroundTransparency = 1
+	artHolder.ZIndex = 247
+	artHolder.Parent = box
 
-local function openSubPage(pageObj)
-	if currentPage and currentPage.holder then currentPage.holder.Visible = false end
-	if currentPage and currentPage.btn then
-		currentPage.btn.BackgroundColor3 = Theme.TopTabsBg
-		currentPage.btn.TextColor3 = Theme.TextMuted
-	end
-	currentPage = pageObj
-	pageObj.holder.Visible = true
-	pageObj.btn.BackgroundColor3 = Theme.CardBg
-	pageObj.btn.TextColor3 = Theme.TextPrimary
-	SecTitle.Text = pageObj.title
-	if pageObj.onOpen then
-		pcall(pageObj.onOpen)
-	end
-	applySearchFilter()
-end
+	local refs = {}
 
-local function openTopTab(tabObj)
-	if currentTab and currentTab.btn then
-		currentTab.btn.BackgroundColor3 = Theme.TopTabsBg
-		currentTab.btn.BackgroundTransparency = 0.85
-		currentTab.btn.TextColor3 = Theme.TextMuted
-	end
-	currentTab = tabObj
-	tabObj.btn.BackgroundColor3 = Theme.ControlBg
-	tabObj.btn.BackgroundTransparency = 0.25
-	tabObj.btn.TextColor3 = Theme.TextPrimary
+	if cfg.styleMode == "SkullWord" then
+		-- جمجمة ملونة في الخلفية (أحمر للقاتل / أزرق للشريف)
+		local skullLbl = Instance.new("TextLabel")
+		skullLbl.Name = "SkullBg"
+		skullLbl.Size = UDim2.fromOffset(42, 42)
+		skullLbl.Position = UDim2.new(0.5, 0, 0.5, 0)
+		skullLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		skullLbl.BackgroundTransparency = 1
+		skullLbl.Text = cfg.skullGlyph or "☠"
+		skullLbl.TextColor3 = cfg.skullColor or Color3.fromRGB(235, 35, 55)
+		skullLbl.TextTransparency = 0.22
+		skullLbl.TextSize = 36
+		skullLbl.Font = Enum.Font.GothamBlack
+		skullLbl.ZIndex = 247
+		skullLbl.Parent = artHolder
 
-	for _, ch in ipairs(SideButtonsHolder:GetChildren()) do
-		if ch:IsA("TextButton") then ch:Destroy() end
-	end
-	for _, pg in ipairs(tabObj.pages) do
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, 0, 0, 30)
-		b.BackgroundColor3 = Theme.TopTabsBg
-		b.BackgroundTransparency = 0.4
-		b.Text = pg.title
-		b.TextColor3 = Theme.TextMuted
-		b.TextSize = 10
-		b.TextTruncate = Enum.TextTruncate.AtEnd
-		b.Font = Enum.Font.GothamBold
-		b.Active = true
-		b.ZIndex = 54
-		b.Parent = SideButtonsHolder
-		round(b, 7)
-		pg.btn = b
-		b.MouseButton1Click:Connect(function() openSubPage(pg) end)
-	end
-	if #tabObj.pages > 0 then openSubPage(tabObj.pages[1]) end
-end
+		-- كلمة إنجليزية واضحة فوق الجمجمة
+		local wordPill = Instance.new("Frame")
+		wordPill.Name = "WordPill"
+		wordPill.Size = UDim2.new(0.96, 0, 0, 18)
+		wordPill.Position = UDim2.new(0.5, 0, 0.54, 0)
+		wordPill.AnchorPoint = Vector2.new(0.5, 0.5)
+		wordPill.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+		wordPill.BackgroundTransparency = 0.25
+		wordPill.ZIndex = 248
+		wordPill.Parent = artHolder
+		round(wordPill, 6)
 
-local function makeTopTab(name, icon)
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -4, 0, 32)
-	b.BackgroundColor3 = Theme.TopTabsBg
-	b.BackgroundTransparency = 0.85
-	b.Text = "  " .. (icon and (icon .. "  ") or "") .. name
-	b.TextColor3 = Theme.TextMuted
-	b.TextSize = 12
-	b.TextXAlignment = Enum.TextXAlignment.Left
-	b.Font = Enum.Font.GothamBold
-	b.Active = true
-	b.ZIndex = 54
-	b.Parent = TopTabs
-	round(b, 8)
-	local t = { name = name, btn = b, pages = {} }
-	table.insert(tabs, t)
-	b.MouseButton1Click:Connect(function() openTopTab(t) end)
-	return t
-end
+		local wordLbl = Instance.new("TextLabel")
+		wordLbl.Name = "WordText"
+		wordLbl.Size = UDim2.fromScale(1, 1)
+		wordLbl.BackgroundTransparency = 1
+		wordLbl.Text = cfg.wordText or ""
+		wordLbl.TextColor3 = cfg.wordColor or Color3.fromRGB(255, 255, 255)
+		wordLbl.TextSize = 9.5
+		wordLbl.Font = Enum.Font.GothamBlack
+		wordLbl.ZIndex = 249
+		wordLbl.Parent = wordPill
 
-local function makeSubPage(tabObj, title)
-	local h = Instance.new("Frame")
-	h.Position = UDim2.fromOffset(0, 0)
-	h.Size = UDim2.new(1, -6, 0, 260)
-	h.BackgroundTransparency = 1
-	h.Visible = false
-	h.ZIndex = 54
-	h.Parent = CardsScroll
+	elseif cfg.styleMode == "HiddenPerson" then
+		-- رسم شخص مخفي (رأس + كتف + هالة اختفاء)
+		local headCircle = Instance.new("Frame")
+		headCircle.Name = "GhostHead"
+		headCircle.Size = UDim2.fromOffset(14, 14)
+		headCircle.Position = UDim2.new(0.5, 0, 0.28, 0)
+		headCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+		headCircle.BackgroundColor3 = Color3.fromRGB(235, 240, 255)
+		headCircle.BackgroundTransparency = 0.58
+		headCircle.ZIndex = 248
+		headCircle.Parent = artHolder
+		round(headCircle, 99)
+		local hStroke = Instance.new("UIStroke")
+		hStroke.Color = Color3.fromRGB(255, 255, 255)
+		hStroke.Thickness = 1.5
+		hStroke.Transparency = 0.25
+		hStroke.Parent = headCircle
 
-	local lay = Instance.new("UIListLayout")
-	lay.Padding = UDim.new(0, 8)
-	lay.SortOrder = Enum.SortOrder.LayoutOrder
-	lay.Parent = h
+		local bodyArc = Instance.new("Frame")
+		bodyArc.Name = "GhostBody"
+		bodyArc.Size = UDim2.fromOffset(26, 16)
+		bodyArc.Position = UDim2.new(0.5, 0, 0.72, 0)
+		bodyArc.AnchorPoint = Vector2.new(0.5, 0.5)
+		bodyArc.BackgroundColor3 = Color3.fromRGB(235, 240, 255)
+		bodyArc.BackgroundTransparency = 0.65
+		bodyArc.ZIndex = 248
+		bodyArc.Parent = artHolder
+		round(bodyArc, 8)
+		local bStroke = Instance.new("UIStroke")
+		bStroke.Color = Color3.fromRGB(255, 255, 255)
+		bStroke.Thickness = 1.5
+		bStroke.Transparency = 0.3
+		bStroke.Parent = bodyArc
 
-	local pg = { title = title, holder = h, layout = lay }
-	table.insert(tabObj.pages, pg)
-	lay:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		if currentPage == pg then recalcScroll() end
-	end)
-	return pg
-end
+		local auraTag = Instance.new("TextLabel")
+		auraTag.Name = "GhostAura"
+		auraTag.Size = UDim2.fromOffset(16, 16)
+		auraTag.Position = UDim2.new(0.82, 0, 0.22, 0)
+		auraTag.AnchorPoint = Vector2.new(0.5, 0.5)
+		auraTag.BackgroundTransparency = 1
+		auraTag.Text = "✦"
+		auraTag.TextColor3 = Color3.fromRGB(165, 235, 255)
+		auraTag.TextSize = 12
+		auraTag.Font = Enum.Font.GothamBlack
+		auraTag.ZIndex = 249
+		auraTag.Parent = artHolder
 
-local function baseCard(pg, title, desc, rightReservedPx)
-	local reserved = rightReservedPx or 86
-	local c = Instance.new("Frame")
-	c.Size = UDim2.new(1, 0, 0, 56)
-	c.BackgroundColor3 = Theme.CardBg
-	c.BackgroundTransparency = 0.35
-	c.BorderSizePixel = 0
-	c.Active = false
-	c.ZIndex = 54
-	c.Parent = pg.holder
-	round(c, 10)
-	stroke(c, Theme.CardBorder, 1, false)
+		refs.headCircle = headCircle
+		refs.bodyArc = bodyArc
+		refs.auraTag = auraTag
 
-	local t1 = Instance.new("TextLabel")
-	t1.Position = UDim2.fromOffset(12, 7)
-	t1.Size = UDim2.new(1, -(reserved + 20), 0, 18)
-	t1.BackgroundTransparency = 1
-	t1.Text = title
-	t1.TextColor3 = Theme.TextPrimary
-	t1.TextSize = 11
-	t1.TextXAlignment = Enum.TextXAlignment.Left
-	t1.TextTruncate = Enum.TextTruncate.AtEnd
-	t1.Font = Enum.Font.GothamBold
-	t1.ZIndex = 55
-	t1.Parent = c
+	elseif cfg.styleMode == "GunArt" then
+		-- رسم سلاح / مسدس واضح في وسط الزر
+		local gunBody = Instance.new("Frame")
+		gunBody.Name = "GunSlide"
+		gunBody.Size = UDim2.fromOffset(34, 9)
+		gunBody.Position = UDim2.new(0.52, 0, 0.38, 0)
+		gunBody.AnchorPoint = Vector2.new(0.5, 0.5)
+		gunBody.BackgroundColor3 = Color3.fromRGB(220, 226, 238)
+		gunBody.BorderSizePixel = 0
+		gunBody.ZIndex = 248
+		gunBody.Parent = artHolder
+		round(gunBody, 2)
 
-	local t2 = Instance.new("TextLabel")
-	t2.Position = UDim2.fromOffset(12, 27)
-	t2.Size = UDim2.new(1, -(reserved + 20), 0, 22)
-	t2.BackgroundTransparency = 1
-	t2.Text = desc or ""
-	t2.TextColor3 = Theme.TextMuted
-	t2.TextSize = 9
-	t2.TextXAlignment = Enum.TextXAlignment.Left
-	t2.TextWrapped = true
-	t2.TextTruncate = Enum.TextTruncate.AtEnd
-	t2.Font = Enum.Font.GothamMedium
-	t2.ZIndex = 55
-	t2.Parent = c
+		local barrelTip = Instance.new("Frame")
+		barrelTip.Name = "GunBarrel"
+		barrelTip.Size = UDim2.fromOffset(8, 5)
+		barrelTip.Position = UDim2.new(0.82, 0, 0.38, 0)
+		barrelTip.AnchorPoint = Vector2.new(0.5, 0.5)
+		barrelTip.BackgroundColor3 = Color3.fromRGB(255, 160, 205)
+		barrelTip.BorderSizePixel = 0
+		barrelTip.ZIndex = 248
+		barrelTip.Parent = artHolder
+		round(barrelTip, 1)
 
-	table.insert(allCards, { card = c, page = pg, key = title .. " " .. (desc or "") })
-	return c
-end
+		local grip = Instance.new("Frame")
+		grip.Name = "GunGrip"
+		grip.Size = UDim2.fromOffset(9, 15)
+		grip.Position = UDim2.new(0.36, 0, 0.64, 0)
+		grip.AnchorPoint = Vector2.new(0.5, 0.5)
+		grip.Rotation = 18
+		grip.BackgroundColor3 = Color3.fromRGB(150, 158, 175)
+		grip.BorderSizePixel = 0
+		grip.ZIndex = 248
+		grip.Parent = artHolder
+		round(grip, 2)
 
-local function addToggle(pg, title, desc, initOn, callback, registerSync)
-	local c = baseCard(pg, title, desc, 74)
-	local st = (initOn == true)
+		local sight = Instance.new("TextLabel")
+		sight.Name = "CrosshairMark"
+		sight.Size = UDim2.fromOffset(14, 14)
+		sight.Position = UDim2.new(0.22, 0, 0.25, 0)
+		sight.AnchorPoint = Vector2.new(0.5, 0.5)
+		sight.BackgroundTransparency = 1
+		sight.Text = "⌖"
+		sight.TextColor3 = Color3.fromRGB(255, 120, 185)
+		sight.TextSize = 13
+		sight.Font = Enum.Font.GothamBlack
+		sight.ZIndex = 249
+		sight.Parent = artHolder
 
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.new(1, -74, 0.5, -12)
-	btn.Size = UDim2.fromOffset(66, 24)
-	btn.BackgroundColor3 = st and Theme.ActiveAccent or Theme.ControlBg
-	btn.Text = st and "مفعل" or "مغلق"
-	btn.TextColor3 = st and Theme.ActiveTextDark or Theme.TextPrimary
-	btn.TextSize = 10
-	btn.Font = Enum.Font.GothamBlack
-	btn.Active = true
-	btn.ZIndex = 56
-	btn.Parent = c
-	round(btn, 6)
+	elseif cfg.styleMode == "KnifeArt" then
+		-- رسم سكين مائلة بوضوح
+		local blade = Instance.new("Frame")
+		blade.Name = "KnifeBlade"
+		blade.Size = UDim2.fromOffset(26, 5)
+		blade.Position = UDim2.new(0.58, 0, 0.42, 0)
+		blade.AnchorPoint = Vector2.new(0.5, 0.5)
+		blade.Rotation = -35
+		blade.BackgroundColor3 = Color3.fromRGB(235, 240, 250)
+		blade.BorderSizePixel = 0
+		blade.ZIndex = 248
+		blade.Parent = artHolder
+		round(blade, 2)
 
-	local function paint()
-		btn.BackgroundColor3 = st and Theme.ActiveAccent or Theme.ControlBg
-		btn.Text = st and "مفعل" or "مغلق"
-		btn.TextColor3 = st and Theme.ActiveTextDark or Theme.TextPrimary
-	end
-
-	table.insert(toggleRefreshers, paint)
-	if registerSync then registerSync(function(v) st = (v == true) paint() end) end
-	btn.MouseButton1Click:Connect(function()
-		st = not st
-		paint()
-		if callback then task.spawn(callback, st) end
-	end)
-end
-
-local function addAction(pg, title, desc, label, callback)
-	local c = baseCard(pg, title, desc, 82)
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.new(1, -82, 0.5, -12)
-	btn.Size = UDim2.fromOffset(74, 24)
-	btn.BackgroundColor3 = Theme.ControlBg
-	btn.Text = label or "تشغيل"
-	btn.TextColor3 = Theme.TextPrimary
-	btn.TextSize = 10
-	btn.TextTruncate = Enum.TextTruncate.AtEnd
-	btn.Font = Enum.Font.GothamBlack
-	btn.Active = true
-	btn.ZIndex = 56
-	btn.Parent = c
-	round(btn, 6)
-	btn.MouseButton1Click:Connect(function()
-		if callback then task.spawn(callback) end
-	end)
-end
-
-local function addNumberControl(pg, title, desc, defaultVal, minVal, maxVal, stepVal, onChanged, isFloat)
-	local c = baseCard(pg, title, desc, 148)
-	local cur = defaultVal
-
-	local minusBtn = Instance.new("TextButton")
-	minusBtn.Position = UDim2.new(1, -148, 0.5, -11)
-	minusBtn.Size = UDim2.fromOffset(20, 22)
-	minusBtn.BackgroundColor3 = Theme.ControlBg
-	minusBtn.Text = "-"
-	minusBtn.TextColor3 = Theme.TextPrimary
-	minusBtn.TextSize = 12
-	minusBtn.Font = Enum.Font.GothamBlack
-	minusBtn.ZIndex = 56
-	minusBtn.Parent = c
-	round(minusBtn, 6)
-
-	local valBox = Instance.new("TextBox")
-	valBox.Position = UDim2.new(1, -125, 0.5, -11)
-	valBox.Size = UDim2.fromOffset(40, 22)
-	valBox.BackgroundColor3 = Theme.ControlBg
-	valBox.Text = tostring(cur)
-	valBox.TextColor3 = Theme.TextPrimary
-	valBox.TextSize = 10
-	valBox.Font = Enum.Font.GothamBold
-	valBox.ClearTextOnFocus = false
-	valBox.ZIndex = 56
-	valBox.Parent = c
-	round(valBox, 6)
-
-	local plusBtn = Instance.new("TextButton")
-	plusBtn.Position = UDim2.new(1, -82, 0.5, -11)
-	plusBtn.Size = UDim2.fromOffset(20, 22)
-	plusBtn.BackgroundColor3 = Theme.ControlBg
-	plusBtn.Text = "+"
-	plusBtn.TextColor3 = Theme.TextPrimary
-	plusBtn.TextSize = 12
-	plusBtn.Font = Enum.Font.GothamBlack
-	plusBtn.ZIndex = 56
-	plusBtn.Parent = c
-	round(plusBtn, 6)
-
-	local applyBtn = Instance.new("TextButton")
-	applyBtn.Position = UDim2.new(1, -58, 0.5, -11)
-	applyBtn.Size = UDim2.fromOffset(50, 22)
-	applyBtn.BackgroundColor3 = Theme.ActiveAccent
-	applyBtn.Text = "ضبط"
-	applyBtn.TextColor3 = Theme.ActiveTextDark
-	applyBtn.TextSize = 9
-	applyBtn.Font = Enum.Font.GothamBlack
-	applyBtn.ZIndex = 56
-	applyBtn.Parent = c
-	round(applyBtn, 6)
-
-	table.insert(toggleRefreshers, function()
-		if applyBtn and applyBtn.Parent then
-			applyBtn.BackgroundColor3 = Theme.ActiveAccent
-			applyBtn.TextColor3 = Theme.ActiveTextDark
-		end
-	end)
-
-	local function commit(v)
-		local clamped = math.clamp(v, minVal, maxVal)
-		cur = isFloat and (math.floor(clamped * 100 + 0.5) / 100) or math.floor(clamped + 0.5)
-		valBox.Text = tostring(cur)
-		if onChanged then onChanged(cur) end
+		local hilt = Instance.new("Frame")
+		hilt.Name = "KnifeHilt"
+		hilt.Size = UDim2.fromOffset(10, 4)
+		hilt.Position = UDim2.new(0.36, 0, 0.58, 0)
+		hilt.AnchorPoint = Vector2.new(0.5, 0.5)
+		hilt.Rotation = -35
+		hilt.BackgroundColor3 = Color3.fromRGB(255, 185, 75)
+		hilt.BorderSizePixel = 0
+		hilt.ZIndex = 248
+		hilt.Parent = artHolder
+		round(hilt, 2)
 	end
 
-	minusBtn.MouseButton1Click:Connect(function() commit(cur - stepVal) notify(title .. ": " .. tostring(cur)) end)
-	plusBtn.MouseButton1Click:Connect(function() commit(cur + stepVal) notify(title .. ": " .. tostring(cur)) end)
-	applyBtn.MouseButton1Click:Connect(function()
-		local n = tonumber(valBox.Text)
-		if not n then notify("اكتب رقماً صحيحاً") return end
-		commit(n)
-		notify("تم ضبط " .. title .. " إلى: " .. tostring(cur))
-	end)
+	return refs
 end
 
-local function addTransInput(pg, title, desc)
-	local c = baseCard(pg, title, desc, 114)
-	local box = Instance.new("TextBox")
-	box.Position = UDim2.new(1, -114, 0.5, -11)
-	box.Size = UDim2.fromOffset(42, 22)
-	box.BackgroundColor3 = Theme.ControlBg
-	box.Text = tostring(currentTransPercent)
-	box.TextColor3 = Theme.TextPrimary
-	box.TextSize = 10
-	box.Font = Enum.Font.GothamBold
-	box.ZIndex = 56
-	box.Parent = c
-	round(box, 6)
+for _, cfg in ipairs(iconCardsConfig) do
+	local box = Instance.new("TextButton")
+	box.Name = cfg.name
+	box.Size = UDim2.fromOffset(cardW, cardH)
+	box.Position = UDim2.fromOffset(
+		cBaseX + (cfg.offsetIndex or 0) * (cardW + 6),
+		math.min(cBaseY + 170, 580)
+	)
+	box.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	box.BackgroundTransparency = 0.22
+	box.Text = ""
+	box.AutoButtonColor = false
+	box.Active = true
+	box.Visible = iconCardsVisible
+	box.ZIndex = 246
+	box.Parent = IconCardsGui
 
-	local apply = Instance.new("TextButton")
-	apply.Position = UDim2.new(1, -68, 0.5, -11)
-	apply.Size = UDim2.fromOffset(60, 22)
-	apply.BackgroundColor3 = Theme.ActiveAccent
-	apply.Text = "تطبيق"
-	apply.TextColor3 = Theme.ActiveTextDark
-	apply.TextSize = 9
-	apply.Font = Enum.Font.GothamBlack
-	apply.Active = true
-	apply.ZIndex = 56
-	apply.Parent = c
-	round(apply, 6)
+	round(box, 12)
+	local boxStroke = stroke(box, cfg.strokeColor or Theme.PinkBorder, 2)
 
-	table.insert(toggleRefreshers, function()
-		if apply and apply.Parent then
-			apply.BackgroundColor3 = Theme.ActiveAccent
-			apply.TextColor3 = Theme.ActiveTextDark
-		end
-	end)
+	local boxScale = Instance.new("UIScale")
+	boxScale.Scale = iconCardsScaleVal
+	boxScale.Parent = box
 
-	apply.MouseButton1Click:Connect(function()
-		local n = tonumber(box.Text)
-		if not n then notify("اكتب رقماً بين 0 و 80") return end
-		n = math.clamp(n, 0, 80)
-		box.Text = tostring(n)
-		applyMenuTransparency(n)
-		notify("تم ضبط الشفافية: " .. tostring(n) .. "%")
-	end)
-end
+	local artRefs = buildCardVisualArt(box, cfg)
 
--- ==========================================
--- 3) الأقسام الجانبية والفرعية
--- ==========================================
-local tabInfo = makeTopTab("معلوماتك", "👤")
-local tabVisuals = makeTopTab("رؤية", "👁")
-local tabMove = makeTopTab("حركات", "🏃")
-local tabInnocent = makeTopTab("أبرياء", "🛡")
-local tabMurderer = makeTopTab("القاتل", "🔪")
-local tabFling = makeTopTab("الفليق", "⚡")
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "FeatureLabel"
+	lbl.Size = UDim2.new(1, -4, 0, 16)
+	lbl.Position = UDim2.new(0.5, 0, 1, -4)
+	lbl.AnchorPoint = Vector2.new(0.5, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = cfg.getLabel and cfg.getLabel() or ""
+	lbl.TextColor3 = Color3.fromRGB(240, 242, 248)
+	lbl.TextSize = 9
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextScaled = false
+	lbl.ZIndex = 249
+	lbl.Parent = box
 
-local pgInfoMain = makeSubPage(tabInfo, "معلومات الحساب")
-local pgInfoColors = makeSubPage(tabInfo, "الألوان والشفافية")
-local pgHudControls = makeSubPage(tabVisuals, "الأزرار والقفل والحجم")
-local pgMoveMain = makeSubPage(tabMove, "طيران وسرعة")
-local pgSafeMain = makeSubPage(tabMove, "حماية ومنع سقوط")
-local pgInnoGun = makeSubPage(tabInnocent, "الاختفاء والسلاح")
-local pgInnoEsp = makeSubPage(tabInnocent, "كشف الأدوار")
-local pgInnoTp = makeSubPage(tabInnocent, "الانتقال للأبرياء")
-local pgMurdCombat = makeSubPage(tabMurderer, "هجوم وقنص الرأس")
-local pgFlingMain = makeSubPage(tabFling, "فليق الأهداف")
+	cardRefs[cfg.name] = {
+		cfg = cfg,
+		button = box,
+		label = lbl,
+		stroke = boxStroke,
+		scale = boxScale,
+		artRefs = artRefs,
+	}
 
-addAction(pgInfoMain, "حالة الأدوار الحالية", "فحص القاتل والشريف في الجولة الحالية", "فحص", function()
-	local m, s = getMurderer(), getSheriff()
-	notify("القاتل: " .. (m and m.DisplayName or "غير معروف") .. " | الشريف: " .. (s and s.DisplayName or "غير معروف"))
-end)
+	local dragInp = nil
+	local startMouse = Vector2.zero
+	local startBtnPos = Vector2.zero
+	local dragged = false
 
-for name, col in pairs(COLOR_PRESETS) do
-	addAction(pgInfoColors, "لون " .. name, "تغيير لون السكربت إلى " .. name, "تطبيق", function()
-		applyFullThemeColor(col, name)
-	end)
-end
-addTransInput(pgInfoColors, "شفافية القائمة", "تحديد شفافية نافذة السكربت من 0 إلى 80")
-
--- التحكم بحجم وقفل زر الاختفاء وزر Shoot murderer
-addNumberControl(pgHudControls, "حجم زر الاختفاء", "تكبير أو تصغير زر الاختفاء العائم (0.5 - 2.0)", invisScaleVal, 0.5, 2.0, 0.1, function(v)
-	setInvisBtnScale(v)
-end, true)
-addToggle(pgHudControls, "تثبيت زر الاختفاء", "منع تحريك زر الاختفاء العائم من مكانه", invisLocked, function(v)
-	setInvisLockedState(v)
-	notify(v and "تم تثبيت زر الاختفاء" or "تم فك تثبيت زر الاختفاء")
-end, function(fn) syncInvisLockFn = fn end)
-
-addToggle(pgHudControls, "إظهار زر Shoot murderer", "إظهار أو إخفاء زر Shoot murderer العائم على الشاشة", shootHudVisible, function(v)
-	shootHudVisible = v
-	refreshShootBtn()
-end)
-addNumberControl(pgHudControls, "حجم زر Shoot murderer", "تكبير أو تصغير زر Shoot murderer العائم (0.5 - 2.0)", shootScaleVal, 0.5, 2.0, 0.1, function(v)
-	setShootBtnScale(v)
-end, true)
-addToggle(pgHudControls, "تثبيت زر Shoot murderer", "منع تحريك زر Shoot murderer من مكانه", shootLocked, function(v)
-	setShootLockedState(v)
-	notify(v and "تم تثبيت زر Shoot murderer" or "تم فك تثبيت زر Shoot murderer")
-end, function(fn) syncShootLockFn = fn end)
-
--- وضع تجميع العملات وسرعته في أعلى الصفحة لسهولة الضغط والوصول فوراً
-addToggle(pgMoveMain, "تجميع العملات (Coin Farm)", "انزلاق متوازن (سرعة 27) مع اختراق جدران عند بدء التفريم", false, function(v)
-	setCoinFarmState(v)
-	notify(v and "تم تفعيل تجميع العملات" or "تم إيقاف تجميع العملات")
-end, function(fn) syncCoinFarmFn = fn end)
-addNumberControl(pgMoveMain, "سرعة تجميع العملات", "تحكم بسرعة الانزلاق لتجميع العملات (10 - 80)", coinGlideSpeed, 10, 80, 3, function(v)
-	coinGlideSpeed = v
-end)
-
-addToggle(pgMoveMain, "الطيران (Fly)", "تحليق حر مع اتجاه الكاميرا وSpace / Ctrl", false, function(v)
-	setFlyState(v)
-	notify(v and "تم تفعيل الطيران" or "تم إيقاف الطيران")
-end, function(fn) syncFlyFn = fn end)
-addNumberControl(pgMoveMain, "سرعة الطيران", "تحكم كامل بسرعة الطيران (15 - 250)", flySpeed, 15, 250, 10, function(v) flySpeed = v end)
-addToggle(pgMoveMain, "القفز المتتالي", "القفز المستمر في الهواء دون انتظار لمس الأرض", false, function(v)
-	setInfJumpState(v)
-	notify(v and "تم تفعيل القفز المتتالي" or "تم إيقاف القفز المتتالي")
-end, function(fn) syncInfJumpFn = fn end)
-addToggle(pgMoveMain, "سرعة الشخصية", "تفعيل زيادة سرعة الركض للشخصية", false, function(v)
-	setWalkSpeedState(v)
-	notify(v and ("السرعة: " .. tostring(walkSpeedVal)) or "السرعة الطبيعية")
-end, function(fn) syncSpeedFn = fn end)
-addNumberControl(pgMoveMain, "سرعة الشخصية", "تحكم كامل بسرعة الشخصية (16 - 200)", walkSpeedVal, 16, 200, 8, function(v)
-	walkSpeedVal = v
-	if walkSpeedOn then
-		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if hum then pcall(function() hum.WalkSpeed = walkSpeedVal end) end
-	end
-end)
-addToggle(pgMoveMain, "اختراق الجدران", "المرور عبر الجدران والأبواب والعوائق", false, function(v)
-	setNoclipState(v)
-	notify(v and "تم تفعيل اختراق الجدران" or "تم إيقاف اختراق الجدران")
-end, function(fn) syncNoclipFn = fn end)
-
-addToggle(pgSafeMain, "حماية من الفليق", "منع قوى القذف والدوران المفاجئة على شخصيتك", antiFlingOn, function(v)
-	antiFlingOn = v
-	notify(v and "تم تفعيل الحماية من الفليق" or "تم إيقاف الحماية من الفليق")
-end)
-addToggle(pgSafeMain, "رجوع فوري للقيم عند الخروج", "إرجاعك فوراً لداخل الماب إذا طلعت برا أو سقطت", antiVoidOn, function(v)
-	antiVoidOn = v
-	notify(v and "تم تفعيل الرجوع التلقائي للقيم" or "تم إيقاف الرجوع التلقائي للقيم")
-end)
-addAction(pgSafeMain, "رجوع فوري للقيم الآن", "الانتقال مباشرة إلى داخل الجولة النشطة", "رجوع للقيم", function()
-	if teleportToMap(findFallbackMapCFrame(), true) then
-		notify("تم إرجاعك إلى القيم")
-	else
-		notify("تعذر العثور على موقع داخل الماب")
-	end
-end)
-
-addToggle(pgInnoGun, "وضع الاختفاء", "تفعيل الاختفاء وإظهار زر الاختفاء العائم", false, function(v)
-	setInvisible(v, v)
-	notify(v and "تم تفعيل الاختفاء" or "تم إيقاف الاختفاء")
-end, function(fn) syncInvisMenuFn = fn end)
-addToggle(pgInnoGun, "تثبيت زر الاختفاء", "منع تحريك زر الاختفاء العائم من مكانه", invisLocked, function(v)
-	setInvisLockedState(v)
-	notify(v and "تم تثبيت زر الاختفاء" or "تم فك تثبيت زر الاختفاء")
-end, function(fn) syncInvisLockFn = fn end)
-addNumberControl(pgInnoGun, "حجم زر الاختفاء", "تكبير أو تصغير زر الاختفاء العائم (0.5 - 2.0)", invisScaleVal, 0.5, 2.0, 0.1, function(v)
-	setInvisBtnScale(v)
-end, true)
-addAction(pgInnoGun, "أخذ السلاح والرجوع", "التقاط السلاح الساقط والرجوع لموقعك السابق", "التقاط", function() grabGunReturn(false) end)
-addToggle(pgInnoGun, "التقاط السلاح تلقائياً", "التقاط السلاح الساقط تلقائياً عند ظهوره", false, function(v) autoGrabOn = v end)
-
-addToggle(pgInnoEsp, "كشف القاتل", "إظهار القاتل عبر الجدران باللون الأحمر", false, function(v) espM = v updateEsp() end)
-addToggle(pgInnoEsp, "كشف الشريف", "إظهار الشريف عبر الجدران باللون الأزرق", false, function(v) espS = v updateEsp() end)
-addToggle(pgInnoEsp, "كشف الأبرياء", "إظهار الأبرياء عبر الجدران باللون الأخضر", false, function(v) espI = v updateEsp() end)
-
--- الانتقال إلى الأبرياء
-local dynamicInnocentCards = {}
-local showAllInnocentsList = false
-
-rebuildInnocentListFn = function()
-	for _, entry in ipairs(dynamicInnocentCards) do
-		if entry.card and entry.card.Parent then
-			entry.card:Destroy()
-		end
-		for i = #allCards, 1, -1 do
-			if allCards[i].card == entry.card then
-				table.remove(allCards, i)
-			end
-		end
-	end
-	table.clear(dynamicInnocentCards)
-
-	if showAllInnocentsList then
-		local innocents = getAliveInnocents()
-		for _, plr in ipairs(innocents) do
-			local targetPlr = plr
-			local c = baseCard(pgInnoTp, "انتقال إلى: " .. targetPlr.DisplayName, "@" .. targetPlr.Name, 82)
-			local btn = Instance.new("TextButton")
-			btn.Position = UDim2.new(1, -82, 0.5, -12)
-			btn.Size = UDim2.fromOffset(74, 24)
-			btn.BackgroundColor3 = Theme.ControlBg
-			btn.Text = "انتقال"
-			btn.TextColor3 = Theme.TextPrimary
-			btn.TextSize = 10
-			btn.Font = Enum.Font.GothamBlack
-			btn.Active = true
-			btn.ZIndex = 56
-			btn.Parent = c
-			round(btn, 6)
-			btn.MouseButton1Click:Connect(function()
-				teleportToPlayer(targetPlr)
-			end)
-			table.insert(dynamicInnocentCards, { card = c })
-		end
-	end
-
-	if currentPage == pgInnoTp then
-		applySearchFilter()
-		recalcScroll()
-	end
-end
-
-addAction(pgInnoTp, "انتقال إلى بريء عشوائي", "الانتقال مباشرة إلى أحد الأبرياء الأحياء داخل الجولة", "انتقال", function()
-	teleportToRandomInnocent()
-end)
-
-addToggle(pgInnoTp, "إظهار قائمة الأبرياء", "عرض زر انتقال لكل بريء حي على حدة", false, function(v)
-	showAllInnocentsList = v
-	rebuildInnocentListFn()
-end)
-
-pgInnoTp.onOpen = function()
-	rebuildInnocentListFn()
-end
-
-addAction(pgMurdCombat, "Shoot murderer", "إطلاق نار مباشر على القاتل مع التنبؤ بالحركة", "إطلاق", function() shootMurderer() end)
-addNumberControl(pgMurdCombat, "إزاحة التصويب (Offset)", "ضبط معامل التنبؤ بحركة القاتل (0 - 15)", shootOffset, 0, 15, 1, function(v) shootOffset = v end)
-addAction(pgMurdCombat, "توجيه الكاميرا للرأس", "تثبيت الكاميرا مباشرة على رأس القاتل الآن", "تصويب", function() aimCameraAtMurdererHead(false) end)
-addToggle(pgMurdCombat, "تتبع الكاميرا للرأس", "إبقاء الكاميرا مثبتة تلقائياً على رأس القاتل", false, function(v) camAimHeadOn = v end)
-addAction(pgMurdCombat, "إطلاق الشريف على الرأس", "توجيه الكاميرا لرأس القاتل وتجهيز الشريف وإطلاق النار", "إطلاق", function() fireSheriffAtMurdererHead(false) end)
-addAction(pgMurdCombat, "قتل الكل بلحظة", "قتل جميع اللاعبين فوراً عندما تكون قاتلاً", "قتل الكل", function() killAllNow() end)
-addToggle(pgMurdCombat, "قتل الكل تلقائياً", "قتل الكل تلقائياً فور أن تصبح قاتلاً", false, function(v) autoKillOn = v end)
-
-addAction(pgFlingMain, "فليق القاتل", "قذف القاتل بقوة عالية مع العودة لموقعك", "فليق قاتل", function() flingMurderer() end)
-addAction(pgFlingMain, "فليق الشريف", "قذف الشريف بقوة عالية مع العودة لموقعك", "فليق شريف", function() flingSheriff() end)
-
-openTopTab(tabInfo)
-centerAndFitWindow()
-recalcScroll()
-refreshShootBtn()
-
--- ==========================================
--- 4) ربط زر القائمة العلوي + التصغير + السحب + الحلقات
--- ==========================================
-TopToggleBtn.MouseButton1Click:Connect(function()
-	setMenuOpen(not isMenuOpen)
-	if isMenuOpen then recalcScroll() end
-end)
-
-MinBtn.MouseButton1Click:Connect(function()
-	setMenuOpen(false)
-end)
-
-do
-	local dragInp, startMouse, startWinPos = nil, Vector2.zero, Vector2.zero
-	LeftNavPanel.InputBegan:Connect(function(inp)
+	box.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
 			if dragInp ~= nil then return end
 			dragInp = inp
+			dragged = false
 			startMouse = inp.Position
-			local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-			startWinPos = Vector2.new(MainWindow.Position.X.Scale * vp.X + MainWindow.Position.X.Offset, MainWindow.Position.Y.Scale * vp.Y + MainWindow.Position.Y.Offset)
+			local vp = getViewportSizeSafe()
+			startBtnPos = Vector2.new(
+				box.Position.X.Scale * vp.X + box.Position.X.Offset,
+				box.Position.Y.Scale * vp.Y + box.Position.Y.Offset
+			)
 		end
 	end)
+
 	UserInputService.InputChanged:Connect(function(inp)
-		if dragInp and inp == dragInp and MainWindow.Visible and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		if dragInp and inp == dragInp and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			if iconCardsLocked then return end
 			local d = inp.Position - startMouse
-			if d.Magnitude > 6 then
-				local sc = targetWinScale or 1
-				local minX, maxX, minY, maxY = getSafeBounds(580 * sc, 404 * sc)
-				MainWindow.Position = UDim2.fromOffset(math.clamp(startWinPos.X + d.X, minX, maxX), math.clamp(startWinPos.Y + d.Y, minY, maxY))
+			if d.Magnitude > 10 then
+				dragged = true
+				local sc = boxScale.Scale
+				local minX, maxX, minY, maxY = getSafeBounds(cardW * sc, cardH * sc)
+				box.Position = UDim2.fromOffset(
+					math.clamp(startBtnPos.X + d.X, minX, maxX),
+					math.clamp(startBtnPos.Y + d.Y, minY, maxY)
+				)
 			end
 		end
 	end)
+
 	UserInputService.InputEnded:Connect(function(inp)
-		if dragInp and inp == dragInp then dragInp = nil end
+		if dragInp and inp == dragInp then
+			local wasDragged = dragged
+			dragInp = nil
+			dragged = false
+			if not wasDragged then
+				playLuxurySound("Click")
+				local down = TweenService:Create(box, TweenInfo.new(0.08), { Size = UDim2.fromOffset(cardW - 5, cardH - 5) })
+				local up = TweenService:Create(box, TweenInfo.new(0.12), { Size = UDim2.fromOffset(cardW, cardH) })
+				down:Play()
+				down.Completed:Wait()
+				up:Play()
+
+				if cfg.onClick then
+					task.spawn(cfg.onClick)
+				end
+			end
+		end
 	end)
 end
+
+updateIconCardsVisualState = function()
+	for name, ref in pairs(cardRefs) do
+		if ref.cfg and ref.cfg.getLabel and ref.label then
+			ref.label.Text = ref.cfg.getLabel()
+			if name == "InvisCard" then
+				ref.label.TextColor3 = invisible and Theme.AccentGreen or Color3.fromRGB(240, 242, 248)
+				if ref.artRefs then
+					if ref.artRefs.headCircle then
+						ref.artRefs.headCircle.BackgroundTransparency = invisible and 0.85 or 0.55
+					end
+					if ref.artRefs.bodyArc then
+						ref.artRefs.bodyArc.BackgroundTransparency = invisible and 0.88 or 0.62
+					end
+				end
+			end
+		end
+	end
+end
+
+local function refreshIconCardsBar()
+	for _, ref in pairs(cardRefs) do
+		if ref.button then
+			ref.button.Visible = iconCardsVisible
+			if ref.button.Visible then
+				clampFrame(ref.button, cardW, cardH, ref.scale and ref.scale.Scale or 1)
+			end
+		end
+	end
+	updateIconCardsVisualState()
+end
+
+local function setIconCardsScale(newScale)
+	iconCardsScaleVal = math.clamp(tonumber(newScale) or 1.0, 0.5, 1.8)
+	for _, ref in pairs(cardRefs) do
+		if ref.scale and ref.button then
+			ref.scale.Scale = iconCardsScaleVal
+			clampFrame(ref.button, cardW, cardH, iconCardsScaleVal)
+		end
+	end
+end
+
+local function setIconCardsLockedState(locked)
+	iconCardsLocked = (locked == true)
+end
+
+-- ==========================================
+-- 3) بناء التبويبات والعناصر في واجهة WindUI مع دعم تغيير اللغة
+-- ==========================================
+local uiElements = {}
+
+local function trackUi(kind, obj, key)
+	table.insert(uiElements, { kind = kind, obj = obj, key = key })
+end
+
+local function applyLanguageToUi()
+	updateIconCardsVisualState()
+	for _, item in ipairs(uiElements) do
+		pcall(function()
+			local txt = tr(item.key)
+			if item.kind == "Tab" then
+				if item.obj.SetTitle then
+					item.obj:SetTitle(txt)
+				elseif item.obj.Title ~= nil then
+					item.obj.Title = txt
+				end
+			elseif item.kind == "Section" then
+				if item.obj.SetTitle then
+					item.obj:SetTitle(txt)
+				elseif item.obj.Title ~= nil then
+					item.obj.Title = txt
+				end
+			elseif item.kind == "ParagraphTitle" then
+				if item.obj.SetTitle then
+					item.obj:SetTitle(txt)
+				elseif item.obj.Title ~= nil then
+					item.obj.Title = txt
+				end
+			elseif item.kind == "ParagraphDesc" then
+				if item.obj.SetDesc then
+					item.obj:SetDesc(txt)
+				elseif item.obj.Desc ~= nil then
+					item.obj.Desc = txt
+				end
+			elseif item.obj.SetTitle then
+				item.obj:SetTitle(txt)
+			elseif item.obj.Title ~= nil then
+				item.obj.Title = txt
+			end
+		end)
+	end
+end
+
+local TabHome = window:Tab({
+	Title = tr("TabHome"),
+	Icon = "shield-user",
+	Locked = false,
+})
+trackUi("Tab", TabHome, "TabHome")
+
+local homePara = TabHome:Paragraph({
+	Title = tr("HomeTitle"),
+	Desc = tr("HomeDesc"),
+	Color = Color3.fromHex("#F59E0B"),
+	Thumbnail = HUB_IMAGE_ID,
+	ThumbnailSize = 140,
+})
+trackUi("ParagraphTitle", homePara, "HomeTitle")
+trackUi("ParagraphDesc", homePara, "HomeDesc")
+
+local TabVisuals = window:Tab({
+	Title = tr("TabVisuals"),
+	Icon = "eye",
+	Locked = false,
+})
+trackUi("Tab", TabVisuals, "TabVisuals")
+
+local secEsp = TabVisuals:Section({ Title = tr("SecEsp") })
+trackUi("Section", secEsp, "SecEsp")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("EspM"),
+	Default = false,
+	Callback = function(v)
+		espM = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+		updateEsp()
+	end,
+}), "EspM")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("EspS"),
+	Default = false,
+	Callback = function(v)
+		espS = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+		updateEsp()
+	end,
+}), "EspS")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("EspI"),
+	Default = false,
+	Callback = function(v)
+		espI = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+		updateEsp()
+	end,
+}), "EspI")
+
+TabVisuals:Space()
+local secCards = TabVisuals:Section({ Title = tr("SecCards") })
+trackUi("Section", secCards, "SecCards")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCards"),
+	Default = iconCardsVisible,
+	Callback = function(v)
+		iconCardsVisible = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+		refreshIconCardsBar()
+	end,
+}), "ShowCards")
+
+trackUi("Slider", TabVisuals:Slider({
+	Title = tr("CardScale"),
+	Step = 0.1,
+	Value = { Min = 0.5, Max = 1.8, Default = iconCardsScaleVal },
+	Callback = function(v) setIconCardsScale(v) end,
+}), "CardScale")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("LockCards"),
+	Default = iconCardsLocked,
+	Callback = function(v)
+		setIconCardsLockedState(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "LockCards")
+
+local TabMove = window:Tab({
+	Title = tr("TabMove"),
+	Icon = "zap",
+	Locked = false,
+})
+trackUi("Tab", TabMove, "TabMove")
+
+local secCoin = TabMove:Section({ Title = tr("SecCoin") })
+trackUi("Section", secCoin, "SecCoin")
+
+trackUi("Toggle", TabMove:Toggle({
+	Title = tr("CoinFarm"),
+	Default = false,
+	Callback = function(v)
+		setCoinFarmState(v)
+	end,
+}), "CoinFarm")
+
+trackUi("Slider", TabMove:Slider({
+	Title = tr("CoinSpeed"),
+	Step = 1,
+	Value = { Min = 10, Max = 80, Default = coinGlideSpeed },
+	Callback = function(v) coinGlideSpeed = v end,
+}), "CoinSpeed")
+
+TabMove:Space()
+local secProtect = TabMove:Section({ Title = tr("SecProtect") })
+trackUi("Section", secProtect, "SecProtect")
+
+trackUi("Toggle", TabMove:Toggle({
+	Title = tr("AntiFling"),
+	Default = antiFlingOn,
+	Callback = function(v)
+		antiFlingOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AntiFling")
+
+trackUi("Toggle", TabMove:Toggle({
+	Title = tr("AntiVoid"),
+	Default = antiVoidOn,
+	Callback = function(v)
+		antiVoidOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AntiVoid")
+
+trackUi("Button", TabMove:Button({
+	Title = tr("ReturnSafe"),
+	Callback = function()
+		playLuxurySound("Click")
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local targetCf = lastSafeMapCf or findFallbackMapCFrame()
+		if char and hrp and targetCf then
+			returnAfterFling(char, hrp, targetCf)
+		end
+	end,
+}), "ReturnSafe")
+
+local TabInnocent = window:Tab({
+	Title = tr("TabInnocent"),
+	Icon = "shield",
+	Locked = false,
+})
+trackUi("Tab", TabInnocent, "TabInnocent")
+
+local secInvisGun = TabInnocent:Section({ Title = tr("SecInvisGun") })
+trackUi("Section", secInvisGun, "SecInvisGun")
+
+trackUi("Toggle", TabInnocent:Toggle({
+	Title = tr("InvisToggle"),
+	Default = false,
+	Callback = function(v)
+		setInvisible(v)
+	end,
+}), "InvisToggle")
+
+trackUi("Button", TabInnocent:Button({
+	Title = tr("GrabGun"),
+	Callback = function()
+		playLuxurySound("Click")
+		grabGunReturn(false)
+	end,
+}), "GrabGun")
+
+trackUi("Toggle", TabInnocent:Toggle({
+	Title = tr("AutoGrab"),
+	Default = false,
+	Callback = function(v)
+		autoGrabOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AutoGrab")
+
+TabInnocent:Space()
+local secTpInn = TabInnocent:Section({ Title = tr("SecTpInn") })
+trackUi("Section", secTpInn, "SecTpInn")
+
+trackUi("Button", TabInnocent:Button({
+	Title = tr("TpRandInn"),
+	Callback = function()
+		playLuxurySound("Click")
+		teleportToRandomInnocent(false)
+	end,
+}), "TpRandInn")
+
+trackUi("Toggle", TabInnocent:Toggle({
+	Title = tr("AutoTpInn"),
+	Default = false,
+	Callback = function(v)
+		autoTpInnocentOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AutoTpInn")
+
+trackUi("Slider", TabInnocent:Slider({
+	Title = tr("TpDelay"),
+	Step = 0.5,
+	Value = { Min = 1, Max = 15, Default = autoTpInnocentDelay },
+	Callback = function(v) autoTpInnocentDelay = v end,
+}), "TpDelay")
+
+local TabMurderer = window:Tab({
+	Title = tr("TabMurderer"),
+	Icon = "crosshair",
+	Locked = false,
+})
+trackUi("Tab", TabMurderer, "TabMurderer")
+
+local secAttack = TabMurderer:Section({ Title = tr("SecAttack") })
+trackUi("Section", secAttack, "SecAttack")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("ThrowKnife"),
+	Callback = function()
+		playLuxurySound("Click")
+		throwKnifeAtNearest()
+	end,
+}), "ThrowKnife")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("ShootMurd"),
+	Callback = function()
+		playLuxurySound("Click")
+		shootMurderer()
+	end,
+}), "ShootMurd")
+
+trackUi("Slider", TabMurderer:Slider({
+	Title = tr("AimOffset"),
+	Step = 0.5,
+	Value = { Min = 0, Max = 15, Default = shootOffset },
+	Callback = function(v) shootOffset = v end,
+}), "AimOffset")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("AimHeadOnce"),
+	Callback = function()
+		playLuxurySound("Click")
+		aimCameraAtMurdererHead(false)
+	end,
+}), "AimHeadOnce")
+
+trackUi("Toggle", TabMurderer:Toggle({
+	Title = tr("AimHeadLoop"),
+	Default = false,
+	Callback = function(v)
+		camAimHeadOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AimHeadLoop")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("FireSheriffHead"),
+	Callback = function()
+		playLuxurySound("Click")
+		fireSheriffAtMurdererHead(false)
+	end,
+}), "FireSheriffHead")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("KillAllNow"),
+	Callback = function()
+		playLuxurySound("Click")
+		killAllNow()
+	end,
+}), "KillAllNow")
+
+trackUi("Toggle", TabMurderer:Toggle({
+	Title = tr("AutoKillAll"),
+	Default = false,
+	Callback = function(v)
+		autoKillOn = v
+		playLuxurySound(v and "ToggleOn" or "Click")
+	end,
+}), "AutoKillAll")
+
+local TabFling = window:Tab({
+	Title = tr("TabFling"),
+	Icon = "settings",
+	Locked = false,
+})
+trackUi("Tab", TabFling, "TabFling")
+
+local secFling = TabFling:Section({ Title = tr("SecFling") })
+trackUi("Section", secFling, "SecFling")
+
+trackUi("Button", TabFling:Button({
+	Title = tr("FlingMurd"),
+	Callback = function()
+		playLuxurySound("Click")
+		flingMurderer()
+	end,
+}), "FlingMurd")
+
+trackUi("Button", TabFling:Button({
+	Title = tr("FlingSher"),
+	Callback = function()
+		playLuxurySound("Click")
+		flingSheriff()
+	end,
+}), "FlingSher")
+
+TabFling:Space()
+local secUi = TabFling:Section({ Title = tr("SecUi") })
+trackUi("Section", secUi, "SecUi")
+
+local langOptionMap = {
+	["العربية (AR)"] = "AR",
+	["English (EN)"] = "EN",
+	["中文 (ZH)"] = "ZH",
+}
+
+pcall(function()
+	trackUi("Dropdown", TabFling:Dropdown({
+		Title = tr("LangSelect"),
+		Values = { "العربية (AR)", "English (EN)", "中文 (ZH)" },
+		Value = "العربية (AR)",
+		Callback = function(option)
+			playLuxurySound("Click")
+			currentLang = langOptionMap[option] or "AR"
+			applyLanguageToUi()
+		end,
+	}), "LangSelect")
+end)
+
+if wind.Themes then
+	local themeNames = {}
+	for name in pairs(wind.Themes) do
+		table.insert(themeNames, name)
+	end
+	table.sort(themeNames)
+	if #themeNames > 0 then
+		pcall(function()
+			trackUi("Dropdown", TabFling:Dropdown({
+				Title = tr("ThemeSelect"),
+				Values = themeNames,
+				Value = "Dark",
+				Callback = function(option)
+					playLuxurySound("Click")
+					pcall(function() wind:SetTheme(option) end)
+				end,
+			}), "ThemeSelect")
+		end)
+	end
+end
+
+pcall(function()
+	trackUi("Keybind", TabFling:Keybind({
+		Title = tr("ToggleKey"),
+		Value = "LeftControl",
+		Callback = function(v)
+			playLuxurySound("Click")
+			pcall(function() window:SetToggleKey(Enum.KeyCode[v]) end)
+		end,
+	}), "ToggleKey")
+end)
+
+pcall(function() TabHome:Select() end)
+
+-- ==========================================
+-- 4) الحلقات والأحداث المستمرة
+-- ==========================================
+task.spawn(function()
+	while true do
+		if autoTpInnocentOn and not busyTask then
+			local list = getAliveInnocents()
+			if #list > 0 then
+				for _, plr in ipairs(list) do
+					if not autoTpInnocentOn then break end
+					if isAlive(plr) then
+						teleportToPlayer(plr, false)
+					end
+					task.wait(autoTpInnocentDelay)
+				end
+			else
+				task.wait(0.8)
+			end
+		else
+			task.wait(0.35)
+		end
+	end
+end)
 
 if player.Character then
 	cacheInvisParts(player.Character)
 	local initHrp = player.Character:FindFirstChild("HumanoidRootPart")
-	if initHrp and isPositionInsideMap(initHrp.Position) then
+	if initHrp then
 		lastSafeMapCf = initHrp.CFrame
 	end
 end
@@ -2579,32 +2671,20 @@ end
 player.CharacterAdded:Connect(function(c)
 	invisBusy = false
 	busyTask = false
-	stopFlyPhysics()
 	stopCoinFarmState(c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid"))
-	table.clear(coinSavedCollide)
+	clearTableSafe(coinSavedCollide)
 	invisParts = {}
-	refreshInvisBtn()
-	refreshShootBtn()
+	refreshIconCardsBar()
 	task.wait(0.2)
-	if c then
+	if c and c.Parent then
 		cacheInvisParts(c)
 		local hrp = c:FindFirstChild("HumanoidRootPart")
-		if hrp and isPositionInsideMap(hrp.Position) then
+		if hrp then
 			lastSafeMapCf = hrp.CFrame
 		end
 		if invisible then applyInvisAlpha(true) end
-		if walkSpeedOn then
-			local hum = c:FindFirstChildOfClass("Humanoid")
-			if hum then pcall(function() hum.WalkSpeed = walkSpeedVal end) end
-		end
-	end
-	if type(syncInvisMenuFn) == "function" then
-		syncInvisMenuFn(invisible)
 	end
 	updateEsp()
-	if showAllInnocentsList and type(rebuildInnocentListFn) == "function" then
-		rebuildInnocentListFn()
-	end
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
@@ -2612,39 +2692,41 @@ Players.PlayerRemoving:Connect(function(plr)
 		pcall(function() highlights[plr]:Destroy() end)
 		highlights[plr] = nil
 	end
-	if showAllInnocentsList and type(rebuildInnocentListFn) == "function" then
-		rebuildInnocentListFn()
-	end
 end)
 
 RunService.RenderStepped:Connect(function()
-	stepFly()
 	if camAimHeadOn and not busyTask then
 		local targetPos = getMurdererHeadTarget()
 		if targetPos then applyFixedHeadCamera(targetPos) end
 	end
 end)
 
+local lastEspTick = 0
 RunService.Heartbeat:Connect(function()
 	stepAntiFlingAndAntiVoid()
-	stepWalkSpeed()
-	stepNoclip()
 	if invisible and not busyTask then
 		stepInvisible()
 	end
-	updateEsp()
+
+	local now = os.clock()
+	if now - lastEspTick >= 0.15 then
+		lastEspTick = now
+		updateEsp()
+	end
+
 	if autoGrabOn and not busyTask and not isLocalMurderer() then
-		local now = os.clock()
 		if (now - lastGrabT) >= 0.65 then
 			lastGrabT = now
 			if findGunPart() then task.spawn(grabGunReturn, true) end
 		end
 	end
 	if autoKillOn and not busyTask and isLocalMurderer() then
-		local now = os.clock()
 		if (now - lastKillT) >= 0.45 then
 			lastKillT = now
 			task.spawn(killAllNow)
 		end
 	end
 end)
+
+refreshIconCardsBar()
+applyLanguageToUi()
