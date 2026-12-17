@@ -30,6 +30,9 @@ if not player then
 	player = Players.LocalPlayer
 end
 
+-- ==========================================
+-- الصور والأصوات الفخمة واللغات (AR / EN / ZH)
+-- ==========================================
 local HUB_IMAGE_ID = "rbxassetid://10322933810"
 
 local SOUND_IDS = {
@@ -37,159 +40,6 @@ local SOUND_IDS = {
 	ClickHarmonic = "rbxassetid://9119713951",
 }
 
-local function spawnTone(soundId, volume, speed)
-	pcall(function()
-		local s = Instance.new("Sound")
-		s.Name = "MaherLuxuryTone"
-		s.SoundId = soundId
-		s.Volume = volume or 0.75
-		s.PlaybackSpeed = speed or 1
-		s.Parent = SoundService
-		s:Play()
-		s.Ended:Connect(function()
-			pcall(function() s:Destroy() end)
-		end)
-		task.delay(2.5, function()
-			if s and s.Parent then
-				pcall(function() s:Destroy() end)
-			end
-		end)
-	end)
-end
-
-local function playLuxurySound(kind)
-	if kind == "Menu" then
-		spawnTone(SOUND_IDS.ClickPrimary, 0.85, 0.86)
-		task.delay(0.07, function()
-			spawnTone(SOUND_IDS.ClickHarmonic, 0.72, 1.18)
-		end)
-	elseif kind == "ToggleOn" then
-		spawnTone(SOUND_IDS.ClickPrimary, 0.80, 1.08)
-		task.delay(0.06, function()
-			spawnTone(SOUND_IDS.ClickHarmonic, 0.78, 1.32)
-		end)
-	else
-		spawnTone(SOUND_IDS.ClickPrimary, 0.75, 1.02)
-		task.delay(0.045, function()
-			spawnTone(SOUND_IDS.ClickHarmonic, 0.55, 1.24)
-		end)
-	end
-end
-
-local function getUiParent()
-	local ok, hui = pcall(function()
-		return (typeof(gethui) == "function") and gethui() or nil
-	end)
-	if ok and hui and typeof(hui) == "Instance" then
-		local testOk = pcall(function()
-			local f = Instance.new("Frame")
-			f.Parent = hui
-			f:Destroy()
-		end)
-		if testOk then
-			return hui
-		end
-	end
-
-	local cgOk, cg = pcall(function() return CoreGui end)
-	if cgOk and cg then
-		local testOk = pcall(function()
-			local f = Instance.new("Frame")
-			f.Parent = cg
-			f:Destroy()
-		end)
-		if testOk then
-			return cg
-		end
-	end
-
-	return player:WaitForChild("PlayerGui")
-end
-
-local parentGui = getUiParent()
-for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "Maher_Hub_V3_Float", "MaherIconCardsGui", "MaherKillListGui", "MaherIntroBannerGui", "ivzx_Hub", "YARHM" }) do
-	pcall(function()
-		local old = parentGui:FindFirstChild(name)
-		if old then old:Destroy() end
-	end)
-end
-
--- ==========================================
--- 0) شاشة تنبيه صغيرة ومضغوطة قبل بداية السكربت
--- ==========================================
-local function showPreloadNotice(durationSec)
-	local waitDur = durationSec or 2.5
-	local ok, noticeGui = pcall(function()
-		local sg = Instance.new("ScreenGui")
-		sg.Name = "MaherIntroBannerGui"
-		sg.DisplayOrder = 1000
-		sg.IgnoreGuiInset = true
-		sg.ResetOnSpawn = false
-		sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		sg.Parent = parentGui
-
-		local card = Instance.new("Frame")
-		card.Name = "NoticeCard"
-		card.Size = UDim2.fromOffset(235, 52)
-		card.Position = UDim2.new(1, -14, 1, -14)
-		card.AnchorPoint = Vector2.new(1, 1)
-		card.BackgroundColor3 = Color3.fromRGB(18, 22, 18)
-		card.BackgroundTransparency = 0.34
-		card.BorderSizePixel = 0
-		card.Parent = sg
-
-		local titleLbl = Instance.new("TextLabel")
-		titleLbl.Name = "ScriptNameTitle"
-		titleLbl.Size = UDim2.new(1, -12, 0, 20)
-		titleLbl.Position = UDim2.new(0.5, 0, 0, 5)
-		titleLbl.AnchorPoint = Vector2.new(0.5, 0)
-		titleLbl.BackgroundTransparency = 1
-		titleLbl.Text = "Maher Hub V3"
-		titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-		titleLbl.TextSize = 14
-		titleLbl.Font = Enum.Font.GothamBold
-		titleLbl.TextXAlignment = Enum.TextXAlignment.Center
-		titleLbl.TextYAlignment = Enum.TextYAlignment.Center
-		titleLbl.Parent = card
-
-		local subLbl = Instance.new("TextLabel")
-		subLbl.Name = "WaitSubtitle"
-		subLbl.Size = UDim2.new(1, -12, 0, 20)
-		subLbl.Position = UDim2.new(0.5, 0, 0, 25)
-		subLbl.AnchorPoint = Vector2.new(0.5, 0)
-		subLbl.BackgroundTransparency = 1
-		subLbl.Text = "اصبر الحين يشتغل السكربت"
-		subLbl.TextColor3 = Color3.fromRGB(232, 236, 232)
-		subLbl.TextSize = 11
-		subLbl.Font = Enum.Font.GothamMedium
-		subLbl.TextWrapped = true
-		subLbl.TextXAlignment = Enum.TextXAlignment.Center
-		subLbl.TextYAlignment = Enum.TextYAlignment.Center
-		subLbl.Parent = card
-
-		return sg, card, titleLbl, subLbl
-	end)
-
-	playLuxurySound("Menu")
-	task.wait(waitDur)
-
-	if ok and noticeGui then
-		pcall(function()
-			local fadeTime = 0.2
-			TweenService:Create(noticeGui.NoticeCard, TweenInfo.new(fadeTime), { BackgroundTransparency = 1 }):Play()
-			TweenService:Create(noticeGui.NoticeCard.ScriptNameTitle, TweenInfo.new(fadeTime), { TextTransparency = 1 }):Play()
-			TweenService:Create(noticeGui.NoticeCard.WaitSubtitle, TweenInfo.new(fadeTime), { TextTransparency = 1 }):Play()
-		end)
-		task.wait(0.22)
-		pcall(function() noticeGui:Destroy() end)
-	end
-end
-
-showPreloadNotice(2.5)
-
--- ==========================================
--- الصور والأصوات الفخمة واللغات (AR / EN / ZH)
--- ==========================================
 local currentLang = "AR"
 
 local LANG_TEXTS = {
@@ -401,11 +251,88 @@ local function tr(key)
 	return pack[key] or LANG_TEXTS.AR[key] or key
 end
 
+local function spawnTone(soundId, volume, speed)
+	pcall(function()
+		local s = Instance.new("Sound")
+		s.Name = "MaherLuxuryTone"
+		s.SoundId = soundId
+		s.Volume = volume or 0.75
+		s.PlaybackSpeed = speed or 1
+		s.Parent = SoundService
+		s:Play()
+		s.Ended:Connect(function()
+			pcall(function() s:Destroy() end)
+		end)
+		task.delay(2.5, function()
+			if s and s.Parent then
+				pcall(function() s:Destroy() end)
+			end
+		end)
+	end)
+end
+
+local function playLuxurySound(kind)
+	if kind == "Menu" then
+		spawnTone(SOUND_IDS.ClickPrimary, 0.85, 0.86)
+		task.delay(0.07, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.72, 1.18)
+		end)
+	elseif kind == "ToggleOn" then
+		spawnTone(SOUND_IDS.ClickPrimary, 0.80, 1.08)
+		task.delay(0.06, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.78, 1.32)
+		end)
+	else
+		spawnTone(SOUND_IDS.ClickPrimary, 0.75, 1.02)
+		task.delay(0.045, function()
+			spawnTone(SOUND_IDS.ClickHarmonic, 0.55, 1.24)
+		end)
+	end
+end
+
 local function clearTableSafe(tbl)
 	if type(tbl) ~= "table" then return end
 	for k in pairs(tbl) do
 		tbl[k] = nil
 	end
+end
+
+local function getUiParent()
+	local ok, hui = pcall(function()
+		return (typeof(gethui) == "function") and gethui() or nil
+	end)
+	if ok and hui and typeof(hui) == "Instance" then
+		local testOk = pcall(function()
+			local f = Instance.new("Frame")
+			f.Parent = hui
+			f:Destroy()
+		end)
+		if testOk then
+			return hui
+		end
+	end
+
+	local cgOk, cg = pcall(function() return CoreGui end)
+	if cgOk and cg then
+		local testOk = pcall(function()
+			local f = Instance.new("Frame")
+			f.Parent = cg
+			f:Destroy()
+		end)
+		if testOk then
+			return cg
+		end
+	end
+
+	return player:WaitForChild("PlayerGui")
+end
+
+local parentGui = getUiParent()
+for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "Maher_Hub_V3_Float", "MaherIconCardsGui", "MaherKillListGui", "ivzx_Hub", "YARHM" }) do
+	pcall(function()
+		local old = parentGui:FindFirstChild(name)
+		if old then old:Destroy() end
+	end)
 end
 
 -- ==========================================
@@ -1349,7 +1276,7 @@ local function teleportToRandomInnocent(silent)
 end
 
 -- ==========================================
--- فلينق القاتل والشريف
+-- فلينق القاتل والشريف المأخوذ من السكربت المرفق
 -- ==========================================
 local function flingRole(role)
 	if flinging or busyTask then return end
