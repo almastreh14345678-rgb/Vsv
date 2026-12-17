@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 local CoreGui = game:GetService("CoreGui")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
+local HttpService = game:GetService("HttpService")
 
 local VirtualInputManager = nil
 pcall(function()
@@ -100,6 +101,10 @@ local LANG_TEXTS = {
 		FlingMurd = "فليق القاتل",
 		FlingSher = "فليق الشريف",
 		SecUi = "إعدادات الواجهة واللغة",
+		SaveConfigBtn = "حفظ البيانات الآن",
+		ResetConfigBtn = "حذف البيانات المحفوظة",
+		ConfigSavedMsg = "تم حفظ مواقع الأزرار والمميزات تلقائياً للعودة القادمة!",
+		ConfigResetMsg = "تم حذف البيانات المحفوظة.",
 		LangSelect = "لغة السكربت",
 		ThemeSelect = "المظهر (Theme)",
 		ToggleKey = "مفتاح فتح وإغلاق الواجهة",
@@ -167,6 +172,10 @@ local LANG_TEXTS = {
 		FlingMurd = "Fling Murderer",
 		FlingSher = "Fling Sheriff",
 		SecUi = "UI & Language Settings",
+		SaveConfigBtn = "Save Data Now",
+		ResetConfigBtn = "Delete Saved Data",
+		ConfigSavedMsg = "Button positions and active features saved for auto-load!",
+		ConfigResetMsg = "Saved config deleted.",
 		LangSelect = "Script Language",
 		ThemeSelect = "Theme",
 		ToggleKey = "Menu Toggle Key",
@@ -234,6 +243,10 @@ local LANG_TEXTS = {
 		FlingMurd = "击飞杀手",
 		FlingSher = "击飞警长",
 		SecUi = "界面与语言设置",
+		SaveConfigBtn = "立即保存数据",
+		ResetConfigBtn = "删除已保存数据",
+		ConfigSavedMsg = "已保存按钮位置与开启功能，下次启动将自动应用！",
+		ConfigResetMsg = "已删除保存的数据。",
 		LangSelect = "脚本语言",
 		ThemeSelect = "界面主题",
 		ToggleKey = "开关界面快捷键",
@@ -568,6 +581,239 @@ local lastOutOfMapAlert = 0
 local killedByMurderer = {}
 local lastKnownMurdererUserId = nil
 
+local mm2Data = {}
+local espM, espS, espI = false, false, false
+local autoKillOn = false
+local autoGrabOn = false
+local camAimHeadOn = false
+local lastKillT, lastGrabT = 0, 0
+local highlights = {}
+
+local cardRefs = {}
+local updateIconCardsVisualState
+local refreshIconCardsBar
+local setSpecificCardVisible
+local setIconCardsScale
+local setIconCardsLockedState
+local updateEsp
+local setInvisible
+local setCoinFarmState
+local applyLanguageToUi
+
+-- ==========================================
+-- نظام حفظ البيانات والتحميل التلقائي (Save Config)
+-- ==========================================
+local ConfigManager = {}
+ConfigManager.FileName = "MaherHubV3_MM2_" .. tostring(game.PlaceId) .. "_Save.json"
+
+local function hasFileIo()
+	return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function"
+end
+
+local function serializeUDim2(udim2)
+	return {
+		XScale = udim2.X.Scale,
+		XOffset = udim2.X.Offset,
+		YScale = udim2.Y.Scale,
+		YOffset = udim2.Y.Offset,
+	}
+end
+
+local function deserializeUDim2(tbl)
+	if type(tbl) ~= "table" then return nil end
+	return UDim2.new(
+		tonumber(tbl.XScale) or 0,
+		tonumber(tbl.XOffset) or 0,
+		tonumber(tbl.YScale) or 0,
+		tonumber(tbl.YOffset) or 0
+	)
+end
+
+function ConfigManager:CaptureCurrentState()
+	local buttonPositions = {}
+	for name, ref in pairs(cardRefs) do
+		if ref and ref.button and ref.button.Parent then
+			buttonPositions[name] = serializeUDim2(ref.button.Position)
+		end
+	end
+
+	return {
+		Lang = currentLang,
+		ButtonPositions = buttonPositions,
+		Features = {
+			espM = espM,
+			espS = espS,
+			espI = espI,
+			iconCardsVisible = iconCardsVisible,
+			iconCardsScaleVal = iconCardsScaleVal,
+			iconCardsLocked = iconCardsLocked,
+			specificCardEnabled = {
+				FlingMurdCard = specificCardEnabled.FlingMurdCard ~= false,
+				FlingSherCard = specificCardEnabled.FlingSherCard ~= false,
+				InvisCard = specificCardEnabled.InvisCard ~= false,
+				ShootMurdCard = specificCardEnabled.ShootMurdCard ~= false,
+				ThrowKnifeCard = specificCardEnabled.ThrowKnifeCard ~= false,
+			},
+			coinFarmOn = coinFarmOn,
+			coinGlideSpeed = coinGlideSpeed,
+			coinUnderDepth = coinUnderDepth,
+			antiFlingOn = antiFlingOn,
+			antiVoidOn = antiVoidOn,
+			invisible = invisible,
+			autoGrabOn = autoGrabOn,
+			autoTpInnocentOn = autoTpInnocentOn,
+			autoTpInnocentDelay = autoTpInnocentDelay,
+			shootOffset = shootOffset,
+			camAimHeadOn = camAimHeadOn,
+			autoKillOn = autoKillOn,
+		},
+	}
+end
+
+function ConfigManager:SaveNow()
+	if not hasFileIo() then
+		warn("[Maher Hub V3] المنفذ لا يدعم writefile/readfile/isfile")
+		return false
+	end
+	local snapshot = self:CaptureCurrentState()
+	local okEncode, encoded = pcall(function()
+		return HttpService:JSONEncode(snapshot)
+	end)
+	if not okEncode or not encoded then
+		return false
+	end
+	local okWrite = pcall(function()
+		writefile(self.FileName, encoded)
+	end)
+	return okWrite
+end
+
+function ConfigManager:LoadRaw()
+	if not hasFileIo() then return nil end
+	local exists = false
+	pcall(function()
+		exists = isfile(self.FileName)
+	end)
+	if not exists then return nil end
+
+	local okRead, raw = pcall(function()
+		return readfile(self.FileName)
+	end)
+	if not okRead or not raw or raw == "" then return nil end
+
+	local okDecode, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if okDecode and type(decoded) == "table" then
+		return decoded
+	end
+	return nil
+end
+
+function ConfigManager:DeleteSaved()
+	if typeof(delfile) == "function" then
+		local exists = false
+		pcall(function() exists = isfile(self.FileName) end)
+		if exists then
+			pcall(function() delfile(self.FileName) end)
+		end
+	elseif hasFileIo() then
+		pcall(function() writefile(self.FileName, "") end)
+	end
+end
+
+function ConfigManager:ApplyLoadedData(data)
+	if type(data) ~= "table" then return end
+
+	if type(data.Lang) == "string" and LANG_TEXTS[data.Lang] then
+		currentLang = data.Lang
+	end
+
+	local f = type(data.Features) == "table" and data.Features or {}
+
+	if type(f.espM) == "boolean" then espM = f.espM end
+	if type(f.espS) == "boolean" then espS = f.espS end
+	if type(f.espI) == "boolean" then espI = f.espI end
+
+	if type(f.iconCardsVisible) == "boolean" then iconCardsVisible = f.iconCardsVisible end
+	if tonumber(f.iconCardsScaleVal) then
+		iconCardsScaleVal = math.clamp(tonumber(f.iconCardsScaleVal), 0.5, 1.8)
+	end
+	if type(f.iconCardsLocked) == "boolean" then iconCardsLocked = f.iconCardsLocked end
+
+	if type(f.specificCardEnabled) == "table" then
+		for k, v in pairs(f.specificCardEnabled) do
+			if type(v) == "boolean" then
+				specificCardEnabled[k] = v
+			end
+		end
+	end
+
+	if tonumber(f.coinGlideSpeed) then coinGlideSpeed = tonumber(f.coinGlideSpeed) end
+	if tonumber(f.coinUnderDepth) then coinUnderDepth = tonumber(f.coinUnderDepth) end
+	if type(f.coinFarmOn) == "boolean" then coinFarmOn = f.coinFarmOn end
+
+	if type(f.antiFlingOn) == "boolean" then antiFlingOn = f.antiFlingOn end
+	if type(f.antiVoidOn) == "boolean" then antiVoidOn = f.antiVoidOn end
+
+	if type(f.invisible) == "boolean" then invisible = f.invisible end
+	if type(f.autoGrabOn) == "boolean" then autoGrabOn = f.autoGrabOn end
+	if type(f.autoTpInnocentOn) == "boolean" then autoTpInnocentOn = f.autoTpInnocentOn end
+	if tonumber(f.autoTpInnocentDelay) then autoTpInnocentDelay = tonumber(f.autoTpInnocentDelay) end
+	if tonumber(f.shootOffset) then shootOffset = tonumber(f.shootOffset) end
+	if type(f.camAimHeadOn) == "boolean" then camAimHeadOn = f.camAimHeadOn end
+	if type(f.autoKillOn) == "boolean" then autoKillOn = f.autoKillOn end
+
+	-- استعادة مواقع الأزرار التي رتبها المستخدم تلقائياً
+	if type(data.ButtonPositions) == "table" then
+		for name, posTbl in pairs(data.ButtonPositions) do
+			local ref = cardRefs[name]
+			if ref and ref.button then
+				local restoredPos = deserializeUDim2(posTbl)
+				if restoredPos then
+					ref.button.Position = restoredPos
+					clampFrame(ref.button, 72, 72, ref.scale and ref.scale.Scale or iconCardsScaleVal)
+				end
+			end
+		end
+	end
+
+	-- تطبيق الحالة البصرية والمميزات فوراً
+	if setIconCardsScale then
+		setIconCardsScale(iconCardsScaleVal)
+	end
+	if refreshIconCardsBar then
+		refreshIconCardsBar()
+	end
+	if applyLanguageToUi then
+		applyLanguageToUi()
+	end
+	if updateEsp then
+		updateEsp()
+	end
+	if invisible and player.Character then
+		pcall(function()
+			if #invisParts == 0 then
+				for _, p in ipairs(player.Character:GetDescendants()) do
+					if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
+						table.insert(invisParts, { part = p, base = p.Transparency })
+					end
+				end
+			end
+			for _, entry in ipairs(invisParts) do
+				if entry.part and entry.part.Parent then
+					entry.part.Transparency = math.max(entry.base or 0, 0.55)
+				end
+			end
+		end)
+	end
+end
+
+local savedConfigOnBoot = ConfigManager:LoadRaw()
+
+-- ==========================================
+-- دوال المساعدة والحماية والتجميع والأدوار
+-- ==========================================
 local function isAlive(plr)
 	if not plr or plr == player or plr.Parent ~= Players then return false end
 	local c = plr.Character
@@ -611,9 +857,7 @@ local function applyInvisAlpha(on)
 	end
 end
 
-local updateIconCardsVisualState
-
-local function setInvisible(on)
+setInvisible = function(on)
 	local wasOn = invisible
 	invisible = (on == true)
 	if player.Character then
@@ -700,9 +944,6 @@ local function clearMotionVelocities(char, hrp)
 	end
 end
 
--- ==========================================
--- حماية من الفليق + منع السقوط العميق
--- ==========================================
 local function returnAfterFling(char, hrp, anchorCf)
 	if not char or not char.Parent or not hrp or not hrp.Parent then return end
 	local targetCf = anchorCf or lastSafeMapCf
@@ -757,9 +998,6 @@ local function stepAntiFlingAndAntiVoid()
 	end
 end
 
--- ==========================================
--- تجميع العملات تحت مستوى العملة + خطف بسرعة البرق عند الوصول
--- ==========================================
 local function setFarmWallPass(char, enable)
 	if not char then return end
 	if enable then
@@ -811,7 +1049,7 @@ local function stopCoinFarmState(char, hrp, humanoid)
 	end
 end
 
-local function setCoinFarmState(on)
+setCoinFarmState = function(on)
 	local nextState = (on == true)
 	if nextState and not coinFarmOn then
 		playLuxurySound("ToggleOn")
@@ -1112,17 +1350,6 @@ task.spawn(function()
 	end
 end)
 
--- ==========================================
--- بيانات MM2 والأدوار والتصويب والأسلحة والانتقال للأبرياء
--- ==========================================
-local mm2Data = {}
-local espM, espS, espI = false, false, false
-local autoKillOn = false
-local autoGrabOn = false
-local camAimHeadOn = false
-local lastKillT, lastGrabT = 0, 0
-local highlights = {}
-
 pcall(function()
 	local rem = ReplicatedStorage:FindFirstChild("Remotes")
 	local gp = rem and rem:FindFirstChild("Gameplay")
@@ -1275,9 +1502,6 @@ local function teleportToRandomInnocent(silent)
 	return nil
 end
 
--- ==========================================
--- فلينق القاتل والشريف المأخوذ من السكربت المرفق
--- ==========================================
 local function flingRole(role)
 	if flinging or busyTask then return end
 
@@ -1412,17 +1636,9 @@ local function flingRole(role)
 	busyTask = false
 end
 
-local function flingMurderer()
-	flingRole("Murderer")
-end
+local function flingMurderer() flingRole("Murderer") end
+local function flingSheriff() flingRole("Sheriff") end
 
-local function flingSheriff()
-	flingRole("Sheriff")
-end
-
--- ==========================================
--- Shoot murderer (ثابت على القاتل)
--- ==========================================
 local function getPredictedPosition(targetPlayer, offset)
 	local char = targetPlayer and targetPlayer.Character
 	if not char then
@@ -1499,9 +1715,6 @@ local function shootMurderer()
 	end
 end
 
--- ==========================================
--- توجيه الكاميرا نحو رأس القاتل + إطلاق الشريف + ESP + السلاح + رمي السكين + قتل لاعب محدد
--- ==========================================
 local function getMurdererHeadTarget()
 	local mPlr = getMurderer()
 	if not mPlr or not isAlive(mPlr) then return nil, nil end
@@ -1584,7 +1797,7 @@ local function fireSheriffAtMurdererHead(silent)
 	return true
 end
 
-local function updateEsp()
+updateEsp = function()
 	if not espM and not espS and not espI then
 		for p, hl in pairs(highlights) do
 			if hl then pcall(function() hl:Destroy() end) end
@@ -1596,7 +1809,7 @@ local function updateEsp()
 		if plr ~= player then
 			if not isAlive(plr) then
 				if highlights[plr] then
-					pcall(function() highlights[plr]:Destroy() end)
+					pcall(function() hl:Destroy() end)
 					highlights[plr] = nil
 				end
 			else
@@ -1952,8 +2165,6 @@ local iconCardsConfig = {
 	},
 }
 
-local cardRefs = {}
-
 local function buildCardVisualArt(box, cfg)
 	local artHolder = Instance.new("Frame")
 	artHolder.Name = "CardArt"
@@ -2254,7 +2465,7 @@ updateIconCardsVisualState = function()
 	end
 end
 
-local function refreshIconCardsBar()
+refreshIconCardsBar = function()
 	for name, ref in pairs(cardRefs) do
 		if ref.button then
 			local shouldShow = iconCardsVisible and (specificCardEnabled[name] ~= false)
@@ -2267,12 +2478,12 @@ local function refreshIconCardsBar()
 	updateIconCardsVisualState()
 end
 
-local function setSpecificCardVisible(cardName, show)
+setSpecificCardVisible = function(cardName, show)
 	specificCardEnabled[cardName] = (show == true)
 	refreshIconCardsBar()
 end
 
-local function setIconCardsScale(newScale)
+setIconCardsScale = function(newScale)
 	iconCardsScaleVal = math.clamp(tonumber(newScale) or 1.0, 0.5, 1.8)
 	for _, ref in pairs(cardRefs) do
 		if ref.scale and ref.button then
@@ -2282,7 +2493,7 @@ local function setIconCardsScale(newScale)
 	end
 end
 
-local function setIconCardsLockedState(locked)
+setIconCardsLockedState = function(locked)
 	iconCardsLocked = (locked == true)
 end
 
@@ -2296,7 +2507,7 @@ local function trackUi(kind, obj, key)
 	table.insert(uiElements, { kind = kind, obj = obj, key = key })
 end
 
-local function applyLanguageToUi()
+applyLanguageToUi = function()
 	updateIconCardsVisualState()
 	for _, item in ipairs(uiElements) do
 		pcall(function()
@@ -2366,7 +2577,7 @@ trackUi("Section", secEsp, "SecEsp")
 
 trackUi("Toggle", TabVisuals:Toggle({
 	Title = tr("EspM"),
-	Default = false,
+	Default = espM,
 	Callback = function(v)
 		espM = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2376,7 +2587,7 @@ trackUi("Toggle", TabVisuals:Toggle({
 
 trackUi("Toggle", TabVisuals:Toggle({
 	Title = tr("EspS"),
-	Default = false,
+	Default = espS,
 	Callback = function(v)
 		espS = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2386,7 +2597,7 @@ trackUi("Toggle", TabVisuals:Toggle({
 
 trackUi("Toggle", TabVisuals:Toggle({
 	Title = tr("EspI"),
-	Default = false,
+	Default = espI,
 	Callback = function(v)
 		espI = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2485,7 +2696,7 @@ trackUi("Section", secCoin, "SecCoin")
 
 trackUi("Toggle", TabMove:Toggle({
 	Title = tr("CoinFarm"),
-	Default = false,
+	Default = coinFarmOn,
 	Callback = function(v)
 		setCoinFarmState(v)
 	end,
@@ -2552,7 +2763,7 @@ trackUi("Section", secInvisGun, "SecInvisGun")
 
 trackUi("Toggle", TabInnocent:Toggle({
 	Title = tr("InvisToggle"),
-	Default = false,
+	Default = invisible,
 	Callback = function(v)
 		setInvisible(v)
 	end,
@@ -2568,7 +2779,7 @@ trackUi("Button", TabInnocent:Button({
 
 trackUi("Toggle", TabInnocent:Toggle({
 	Title = tr("AutoGrab"),
-	Default = false,
+	Default = autoGrabOn,
 	Callback = function(v)
 		autoGrabOn = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2589,7 +2800,7 @@ trackUi("Button", TabInnocent:Button({
 
 trackUi("Toggle", TabInnocent:Toggle({
 	Title = tr("AutoTpInn"),
-	Default = false,
+	Default = autoTpInnocentOn,
 	Callback = function(v)
 		autoTpInnocentOn = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2646,7 +2857,7 @@ trackUi("Button", TabMurderer:Button({
 
 trackUi("Toggle", TabMurderer:Toggle({
 	Title = tr("AimHeadLoop"),
-	Default = false,
+	Default = camAimHeadOn,
 	Callback = function(v)
 		camAimHeadOn = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2671,7 +2882,7 @@ trackUi("Button", TabMurderer:Button({
 
 trackUi("Toggle", TabMurderer:Toggle({
 	Title = tr("AutoKillAll"),
-	Default = false,
+	Default = autoKillOn,
 	Callback = function(v)
 		autoKillOn = v
 		playLuxurySound(v and "ToggleOn" or "Click")
@@ -2806,6 +3017,41 @@ TabFling:Space()
 local secUi = TabFling:Section({ Title = tr("SecUi") })
 trackUi("Section", secUi, "SecUi")
 
+-- أزرار حفظ البيانات وحذفها
+trackUi("Button", TabFling:Button({
+	Title = tr("SaveConfigBtn"),
+	Callback = function()
+		playLuxurySound("ToggleOn")
+		local ok = ConfigManager:SaveNow()
+		pcall(function()
+			if wind.Notify then
+				wind:Notify({
+					Title = "Maher Hub V3",
+					Content = ok and tr("ConfigSavedMsg") or "تعذر الحفظ (تأكد من دعم writefile في المنفذ)",
+					Duration = 3,
+				})
+			end
+		end)
+	end,
+}), "SaveConfigBtn")
+
+trackUi("Button", TabFling:Button({
+	Title = tr("ResetConfigBtn"),
+	Callback = function()
+		playLuxurySound("Click")
+		ConfigManager:DeleteSaved()
+		pcall(function()
+			if wind.Notify then
+				wind:Notify({
+					Title = "Maher Hub V3",
+					Content = tr("ConfigResetMsg"),
+					Duration = 2.5,
+				})
+			end
+		end)
+	end,
+}), "ResetConfigBtn")
+
 local langOptionMap = {
 	["العربية (AR)"] = "AR",
 	["English (EN)"] = "EN",
@@ -2860,7 +3106,7 @@ end)
 pcall(function() TabHome:Select() end)
 
 -- ==========================================
--- 4) الحلقات والأحداث المستمرة
+-- 4) الحلقات والأحداث المستمرة + التحميل التلقائي
 -- ==========================================
 task.spawn(function()
 	while true do
@@ -2976,3 +3222,10 @@ end)
 
 refreshIconCardsBar()
 applyLanguageToUi()
+
+-- تطبيق البيانات المحفوظة تلقائياً عند تشغيل السكربت
+if savedConfigOnBoot then
+	task.defer(function()
+		ConfigManager:ApplyLoadedData(savedConfigOnBoot)
+	end)
+end
