@@ -60,9 +60,16 @@ local LANG_TEXTS = {
 		ShowCards = "إظهار الأزرار الوردية",
 		CardScale = "حجم الأزرار الوردية",
 		LockCards = "تثبيت الأزرار الوردية",
-		SecCoin = "تجميع العملات",
+		SecHideSpecificCards = "إخفاء أو إظهار أزرار وردية محددة",
+		ShowCardFlingMurd = "إظهار زر فليق القاتل",
+		ShowCardFlingSher = "إظهار زر فليق الشريف",
+		ShowCardInvis = "إظهار زر الاختفاء",
+		ShowCardShoot = "إظهار زر إطلاق القاتل",
+		ShowCardKnife = "إظهار زر رمي السكين",
+		SecCoin = "تجميع العملات (تحت العملة + خطف البرق)",
 		CoinFarm = "تجميع العملات (Coin Farm)",
 		CoinSpeed = "سرعة تجميع العملات",
+		CoinUnderDepth = "عمق النزول تحت العملة",
 		SecProtect = "الحماية ومنع السقوط",
 		AntiFling = "حماية من الفليق",
 		AntiVoid = "منع السقوط العميق",
@@ -76,6 +83,11 @@ local LANG_TEXTS = {
 		AutoTpInn = "تنقل تلقائي للأبرياء",
 		TpDelay = "مدة التنقل التلقائي (ث)",
 		SecAttack = "هجوم وقنص الرأس",
+		SecKillList = "قائمة قتل اللاعبين (عندما تكون قاتلاً)",
+		RefreshKillList = "تحديث قائمة اللاعبين",
+		KillTargetPrefix = "قتل ☠ : ",
+		NotMurdererHint = "أنت لست القاتل حالياً • كن قاتلاً لقتل اللاعبين",
+		NoOtherPlayers = "لا يوجد لاعبون أحياء متبقون في القائمة",
 		ThrowKnife = "رمي السكين على أقرب شخص",
 		ShootMurd = "إطلاق النار على القاتل",
 		AimOffset = "إزاحة التصويب (Offset)",
@@ -115,9 +127,16 @@ local LANG_TEXTS = {
 		ShowCards = "Show Pink Cards",
 		CardScale = "Pink Cards Scale",
 		LockCards = "Lock Pink Cards",
-		SecCoin = "Coin Farm",
+		SecHideSpecificCards = "Hide / Show Specific Pink Cards",
+		ShowCardFlingMurd = "Show Fling Murder Card",
+		ShowCardFlingSher = "Show Fling Sheriff Card",
+		ShowCardInvis = "Show Invisible Card",
+		ShowCardShoot = "Show Shoot Murder Card",
+		ShowCardKnife = "Show Throw Knife Card",
+		SecCoin = "Coin Farm (Under Coin + Lightning Snatch)",
 		CoinFarm = "Auto Coin Farm",
 		CoinSpeed = "Coin Glide Speed",
+		CoinUnderDepth = "Under-Coin Depth",
 		SecProtect = "Protection & Anti-Void",
 		AntiFling = "Anti-Fling",
 		AntiVoid = "Anti-Void",
@@ -131,6 +150,11 @@ local LANG_TEXTS = {
 		AutoTpInn = "Auto TP Innocents",
 		TpDelay = "Auto TP Delay (s)",
 		SecAttack = "Attack & Head Aim",
+		SecKillList = "Player Kill List (Murderer Only)",
+		RefreshKillList = "Refresh Player List",
+		KillTargetPrefix = "Kill ☠ : ",
+		NotMurdererHint = "You are not Murderer yet • Become Murderer to kill",
+		NoOtherPlayers = "No remaining alive players in list",
 		ThrowKnife = "Throw Knife Nearest",
 		ShootMurd = "Shoot Murderer",
 		AimOffset = "Aim Offset",
@@ -170,9 +194,16 @@ local LANG_TEXTS = {
 		ShowCards = "显示粉色按钮",
 		CardScale = "粉色按钮大小",
 		LockCards = "锁定粉色按钮位置",
-		SecCoin = "自动刷金币",
+		SecHideSpecificCards = "隐藏或显示指定粉色按钮",
+		ShowCardFlingMurd = "显示击飞杀手按钮",
+		ShowCardFlingSher = "显示击飞警长按钮",
+		ShowCardInvis = "显示隐身按钮",
+		ShowCardShoot = "显示射击杀手按钮",
+		ShowCardKnife = "显示飞刀按钮",
+		SecCoin = "自动刷金币 (金币下方 + 闪电秒抓)",
 		CoinFarm = "自动刷金币 (Coin Farm)",
 		CoinSpeed = "金币滑行速度",
+		CoinUnderDepth = "金币下方偏移深度",
 		SecProtect = "防击飞与防掉虚空",
 		AntiFling = "防击飞保护",
 		AntiVoid = "防掉虚空保护",
@@ -186,6 +217,11 @@ local LANG_TEXTS = {
 		AutoTpInn = "自动传送平民",
 		TpDelay = "自动传送间隔 (秒)",
 		SecAttack = "攻击与锁头瞄准",
+		SecKillList = "玩家击杀列表 (仅杀手)",
+		RefreshKillList = "刷新玩家列表",
+		KillTargetPrefix = "击杀 ☠ : ",
+		NotMurdererHint = "你当前不是杀手 • 成为杀手后可点击击杀",
+		NoOtherPlayers = "列表中没有剩余存活玩家",
 		ThrowKnife = "飞刀攻击最近目标",
 		ShootMurd = "射击杀手",
 		AimOffset = "预判偏移 (Offset)",
@@ -292,7 +328,7 @@ local function getUiParent()
 end
 
 local parentGui = getUiParent()
-for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "Maher_Hub_V3_Float", "MaherIconCardsGui", "ivzx_Hub", "YARHM" }) do
+for _, name in ipairs({ "Maher_Hub_V2", "Maher_Hub_V3", "Maher_Hub_V3_Float", "MaherIconCardsGui", "MaherKillListGui", "ivzx_Hub", "YARHM" }) do
 	pcall(function()
 		local old = parentGui:FindFirstChild(name)
 		if old then old:Destroy() end
@@ -496,17 +532,26 @@ local iconCardsVisible = true
 local iconCardsScaleVal = 1.0
 local iconCardsLocked = false
 
+local specificCardEnabled = {
+	FlingMurdCard = true,
+	FlingSherCard = true,
+	InvisCard = true,
+	ShootMurdCard = true,
+	ThrowKnifeCard = true,
+}
+
 local antiFlingOn = true
 local antiVoidOn = true
 
 local coinFarmOn = false
-local coinGlideSpeed = 27
+local coinGlideSpeed = 34
+local coinUnderDepth = 4.2
 local coinMaxDistance = 400
-local coinMaxHeightDiff = 20
-local coinMaxAttemptTime = 1.65
-local coinPostReachWait = 0.30
-local coinIgnoreDuration = 1.2
-local coinStepDelay = 0.04
+local coinMaxHeightDiff = 25
+local coinMaxAttemptTime = 1.45
+local coinPostReachWait = 0.08
+local coinIgnoreDuration = 0.9
+local coinStepDelay = 0.015
 local ignoredCoins = {}
 local coinSavedCollide = {}
 local farmWallPassActive = false
@@ -516,8 +561,12 @@ local autoTpInnocentOn = false
 local autoTpInnocentDelay = 2.0
 
 local busyTask = false
+local flinging = false
 local lastSafeMapCf = nil
 local lastOutOfMapAlert = 0
+
+local killedByMurderer = {}
+local lastKnownMurdererUserId = nil
 
 local function isAlive(plr)
 	if not plr or plr == player or plr.Parent ~= Players then return false end
@@ -582,7 +631,7 @@ local function setInvisible(on)
 end
 
 local function stepInvisible()
-	if not invisible or invisBusy then return end
+	if not invisible or invisBusy or flinging then return end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -675,7 +724,7 @@ local function returnAfterFling(char, hrp, anchorCf)
 end
 
 local function stepAntiFlingAndAntiVoid()
-	if busyTask then return end
+	if busyTask or flinging then return end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -709,7 +758,7 @@ local function stepAntiFlingAndAntiVoid()
 end
 
 -- ==========================================
--- تجميع العملات
+-- تجميع العملات تحت مستوى العملة + خطف بسرعة البرق عند الوصول
 -- ==========================================
 local function setFarmWallPass(char, enable)
 	if not char then return end
@@ -746,7 +795,10 @@ end
 local function stopCoinFarmState(char, hrp, humanoid)
 	coinGlidingNow = false
 	if humanoid then
-		pcall(function() humanoid.PlatformStand = false end)
+		pcall(function()
+			humanoid.PlatformStand = false
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
 	end
 	if hrp then
 		pcall(function()
@@ -878,11 +930,9 @@ local function findNearestCoin(hrpPos)
 	return closestCoin
 end
 
-local function touchCoinParts(hrp, coinPart)
-	if typeof(firetouchinterest) ~= "function" then return end
+local function collectCoinParts(coinPart)
 	local container = getCoinVisualOrRoot(coinPart)
 	local targets = {}
-
 	if container and container ~= coinPart then
 		for _, desc in ipairs(container:GetDescendants()) do
 			if desc:IsA("BasePart") then
@@ -893,17 +943,61 @@ local function touchCoinParts(hrp, coinPart)
 	if #targets == 0 then
 		table.insert(targets, coinPart)
 	end
+	return targets
+end
 
+local function touchCoinParts(hrp, coinPart)
+	if not hrp or not hrp.Parent or not coinPart then return end
+	local targets = collectCoinParts(coinPart)
 	pcall(function()
-		for _, part in ipairs(targets) do
-			firetouchinterest(hrp, part, 0)
-			firetouchinterest(hrp, part, 1)
+		for burst = 1, 3 do
+			for _, part in ipairs(targets) do
+				if part and part.Parent then
+					if typeof(firetouchinterest) == "function" then
+						firetouchinterest(hrp, part, 0)
+						firetouchinterest(hrp, part, 1)
+					end
+				end
+			end
 		end
 	end)
 end
 
+local function getUnderCoinTargetPos(coinPos)
+	return Vector3.new(coinPos.X, coinPos.Y - math.max(1.5, coinUnderDepth), coinPos.Z)
+end
+
+local function buildUndergroundCFrame(pos, lookAtPos)
+	local flatLook = CFrame.lookAt(pos, Vector3.new(lookAtPos.X, pos.Y, lookAtPos.Z))
+	return flatLook * CFrame.Angles(math.rad(-90), 0, 0)
+end
+
+local function lightningSnatchCoin(char, hrp, coinPart)
+	if not char or not hrp or not coinPart or not coinPart.Parent then return false end
+	local coinPos = coinPart.Position
+	local underPos = getUnderCoinTargetPos(coinPos)
+	local underCf = buildUndergroundCFrame(underPos, Vector3.new(coinPos.X + 1, underPos.Y, coinPos.Z))
+
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = underCf
+		char:PivotTo(underCf)
+		touchCoinParts(hrp, coinPart)
+
+		local snatchCf = CFrame.new(coinPos.X, coinPos.Y - 1.1, coinPos.Z) * CFrame.Angles(math.rad(-90), 0, 0)
+		hrp.CFrame = snatchCf
+		touchCoinParts(hrp, coinPart)
+
+		hrp.CFrame = underCf
+		touchCoinParts(hrp, coinPart)
+	end)
+
+	return not isCoinStillActive(coinPart)
+end
+
 local function glideToCoin(char, hrp, humanoid, coinPart)
-	if not isCoinStillActive(coinPart) or not coinFarmOn or busyTask then
+	if not isCoinStillActive(coinPart) or not coinFarmOn or busyTask or flinging then
 		stopCoinFarmState(char, hrp, humanoid)
 		return
 	end
@@ -916,34 +1010,33 @@ local function glideToCoin(char, hrp, humanoid, coinPart)
 	local reachedAt = nil
 	local collected = false
 
-	while isCoinStillActive(coinPart) and coinFarmOn and not busyTask do
+	while isCoinStillActive(coinPart) and coinFarmOn and not busyTask and not flinging do
 		local dt = RunService.Heartbeat:Wait()
 
-		if not coinFarmOn or busyTask then
+		if not coinFarmOn or busyTask or flinging then
 			break
 		end
 		setFarmWallPass(char, true)
 
-		local targetPos = coinPart.Position
+		local coinPos = coinPart.Position
+		local underPos = getUnderCoinTargetPos(coinPos)
 		local currentPos = hrp.Position
-		local delta = targetPos - currentPos
+		local delta = underPos - currentPos
 		local dist = delta.Magnitude
+		local horizDist = (Vector2.new(currentPos.X, currentPos.Z) - Vector2.new(coinPos.X, coinPos.Z)).Magnitude
 
-		if dist <= 4.2 then
+		if horizDist <= 7.8 or dist <= 5.2 then
+			if lightningSnatchCoin(char, hrp, coinPart) then
+				collected = true
+				break
+			end
 			if not reachedAt then
 				reachedAt = os.clock()
 			end
-
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			hrp.AssemblyAngularVelocity = Vector3.zero
-			hrp.CFrame = CFrame.new(targetPos)
-			touchCoinParts(hrp, coinPart)
-
 			if not isCoinStillActive(coinPart) then
 				collected = true
 				break
 			end
-
 			if os.clock() - reachedAt >= coinPostReachWait then
 				break
 			end
@@ -952,15 +1045,20 @@ local function glideToCoin(char, hrp, humanoid, coinPart)
 				break
 			end
 
-			local step = math.min(dist, coinGlideSpeed * dt)
+			local boostMult = (dist <= 18) and 1.65 or 1.0
+			local step = math.min(dist, coinGlideSpeed * boostMult * dt)
 			local nextPos = currentPos + (delta.Unit * step)
 
 			hrp.AssemblyLinearVelocity = Vector3.zero
 			hrp.AssemblyAngularVelocity = Vector3.zero
-			hrp.CFrame = CFrame.lookAt(nextPos, targetPos)
+			hrp.CFrame = buildUndergroundCFrame(nextPos, underPos)
 
-			if dist <= 8 then
-				touchCoinParts(hrp, coinPart)
+			local nextHoriz = (Vector2.new(nextPos.X, nextPos.Z) - Vector2.new(coinPos.X, coinPos.Z)).Magnitude
+			if nextHoriz <= 8.5 then
+				if lightningSnatchCoin(char, hrp, coinPart) then
+					collected = true
+					break
+				end
 			end
 		end
 	end
@@ -981,7 +1079,7 @@ end
 
 task.spawn(function()
 	while true do
-		if coinFarmOn and not busyTask then
+		if coinFarmOn and not busyTask and not flinging then
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			local humanoid = char and char:FindFirstChildOfClass("Humanoid")
@@ -995,11 +1093,11 @@ task.spawn(function()
 					end
 					coinGlidingNow = false
 					humanoid.PlatformStand = false
-					task.wait(0.12)
+					task.wait(0.06)
 				end
 			else
 				stopCoinFarmState(char, hrp, humanoid)
-				task.wait(0.2)
+				task.wait(0.15)
 			end
 			task.wait(coinStepDelay)
 		else
@@ -1070,6 +1168,15 @@ local function isLocalMurderer()
 	return mm2Data[player.Name] and mm2Data[player.Name].Role == "Murderer"
 end
 
+local function syncMurdererRoundState()
+	local curM = getMurderer()
+	local curId = isLocalMurderer() and player.UserId or (curM and curM.UserId or nil)
+	if curId ~= lastKnownMurdererUserId then
+		lastKnownMurdererUserId = curId
+		clearTableSafe(killedByMurderer)
+	end
+end
+
 local function getRole(plr)
 	local m, s = getMurderer(), getSheriff()
 	if plr == player then
@@ -1119,7 +1226,7 @@ local function teleportToPlayer(targetPlr, silent)
 	if not targetPlr or not isAlive(targetPlr) then
 		return false
 	end
-	if busyTask then
+	if busyTask or flinging then
 		return false
 	end
 	local char = player.Character
@@ -1169,238 +1276,148 @@ local function teleportToRandomInnocent(silent)
 end
 
 -- ==========================================
--- فليق القاتل والشريف مع دوران أثناء الفليق (miniFling)
+-- فلينق القاتل والشريف المأخوذ من السكربت المرفق
 -- ==========================================
-local function miniFling(playerToFling, roleLabel)
-	if not playerToFling or not isAlive(playerToFling) then
-		return
-	end
-	if busyTask then
-		return
-	end
+local function flingRole(role)
+	if flinging or busyTask then return end
 
-	local localplayer = player
-	local Targets = { playerToFling }
-	local env = (getgenv and getgenv()) or _G
-	env.FPDH = env.FPDH or Workspace.FallenPartsDestroyHeight
+	local target = nil
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player and p.Character then
+			local rk = getRole(p)
+			local matches = (role == "Murderer" and rk == "M") or (role == "Sheriff" and rk == "S")
+			if matches then
+				target = p
+				break
+			end
+		end
+	end
+	if not target then return end
 
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = hum and hum.RootPart
+	local tChar = target.Character
+	local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+	local tRoot = tHum and tHum.RootPart
+	local tHead = tChar and tChar:FindFirstChild("Head")
+	if not (hrp and tRoot) then return end
+
+	flinging = true
 	busyTask = true
 	if coinFarmOn then
 		setCoinFarmState(false)
 	else
-		stopCoinFarmState(
-			localplayer.Character,
-			localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart"),
-			localplayer.Character and localplayer.Character:FindFirstChildOfClass("Humanoid")
-		)
+		stopCoinFarmState(char, hrp, hum)
 	end
 
-	local prevAntiFling = antiFlingOn
-	antiFlingOn = false
+	while invisBusy do task.wait() end
+	task.wait(0.2)
 
-	local anchorReturnCf = nil
-	if localplayer.Character and localplayer.Character:FindFirstChild("HumanoidRootPart") then
-		anchorReturnCf = localplayer.Character.HumanoidRootPart.CFrame
+	local oldCF = hrp.CFrame
+	local oldFPDH = Workspace.FallenPartsDestroyHeight
+	pcall(function() Workspace.FallenPartsDestroyHeight = 0 / 0 end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false) end)
+
+	local cam = Workspace.CurrentCamera
+	if cam then cam.CameraSubject = tHead or tHum end
+
+	local bv = Instance.new("BodyVelocity")
+	bv.Velocity = Vector3.new(9e5, 9e5, 9e5)
+	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bv.Parent = hrp
+
+	local bav = Instance.new("BodyAngularVelocity")
+	bav.AngularVelocity = Vector3.new(0, 9e5, 0)
+	bav.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+	bav.P = 1e6
+	bav.Parent = hrp
+
+	local function hit(part, offset, ang)
+		pcall(function()
+			local cf = CFrame.new(part.Position) * offset * ang
+			hrp.CFrame = cf
+			hrp.Velocity = Vector3.new(9e5, 9e5, 9e5)
+			hrp.RotVelocity = Vector3.new(9e5, 9e5, 9e5)
+		end)
 	end
 
-	local function cleanupFlingSpin(char, hrp)
-		if hrp and hrp.Parent then
-			for _, d in ipairs(hrp:GetChildren()) do
-				if d:IsA("BodyAngularVelocity") or d:IsA("AngularVelocity") or d:IsA("BodyVelocity") then
-					pcall(function() d:Destroy() end)
-				end
-			end
-			pcall(function()
-				hrp.AssemblyAngularVelocity = Vector3.zero
-				hrp.RotVelocity = Vector3.zero
-			end)
-		end
-		if char then
-			for _, p in ipairs(char:GetDescendants()) do
-				if p:IsA("BasePart") then
-					pcall(function()
-						p.AssemblyAngularVelocity = Vector3.zero
-						p.RotVelocity = Vector3.zero
-					end)
-				end
-			end
-		end
+	local function attack(part)
+		local startT, angle = tick(), 0
+		repeat
+			if not (hrp.Parent and tHum and tHum.Parent) then break end
+			local mv = tHum.MoveDirection * (part.Velocity.Magnitude / 1.25)
+			angle = angle + 120
+			local a = CFrame.Angles(math.rad(angle), math.rad(angle * 1.5), 0)
+			hit(part, CFrame.new(0, 1.5, 0) + mv, a) task.wait()
+			hit(part, CFrame.new(0, -1.5, 0) + mv, a) task.wait()
+			hit(part, CFrame.new(2.25, 1.5, -2.25) + mv, a) task.wait()
+			hit(part, CFrame.new(-2.25, -1.5, 2.25) + mv, a) task.wait()
+			hit(part, CFrame.new(0, 1.5, tHum.WalkSpeed), CFrame.Angles(math.rad(90), math.rad(angle), 0)) task.wait()
+			hit(part, CFrame.new(0, -1.5, -tHum.WalkSpeed), CFrame.Angles(0, math.rad(angle), 0)) task.wait()
+		until part.Velocity.Magnitude > 500
+			or part.Parent ~= tChar
+			or target.Parent ~= Players
+			or target.Character ~= tChar
+			or tHum.Sit
+			or hum.Health <= 0
+			or tick() > startT + 3
 	end
 
-	local function SkidFling(TargetPlayer)
-		local Character = localplayer.Character
-		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
-		local RootPart = Humanoid and Humanoid.RootPart
-
-		local TCharacter = TargetPlayer and TargetPlayer.Character
-		if not TCharacter then
-			return
-		end
-
-		local THumanoid = TCharacter:FindFirstChildOfClass("Humanoid")
-		local TRootPart = THumanoid and THumanoid.RootPart
-		local THead = TCharacter:FindFirstChild("Head")
-		local Accessory = TCharacter:FindFirstChildOfClass("Accessory")
-		local Handle = Accessory and Accessory:FindFirstChild("Handle")
-
-		if Character and Humanoid and RootPart then
-			if RootPart.Velocity.Magnitude < 50 then
-				env.OldPos = RootPart.CFrame
-			end
-
-			if THead then
-				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = THead end
-			elseif not THead and Handle then
-				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = Handle end
-			elseif THumanoid and TRootPart then
-				if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = THumanoid end
-			end
-
-			if not TCharacter:FindFirstChildWhichIsA("BasePart") then
-				return
-			end
-
-			pcall(function() Workspace.FallenPartsDestroyHeight = 0 / 0 end)
-			pcall(function() Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
-
-			local BV = Instance.new("BodyVelocity")
-			BV.Name = "EpixVel"
-			BV.Parent = RootPart
-			BV.Velocity = Vector3.new(9e8, 9e8, 9e8)
-			BV.MaxForce = Vector3.new(1 / 0, 1 / 0, 1 / 0)
-
-			local BAV = Instance.new("BodyAngularVelocity")
-			BAV.Name = "MaherFlingSpin"
-			BAV.Parent = RootPart
-			BAV.AngularVelocity = Vector3.new(0, 9e8, 0)
-			BAV.MaxTorque = Vector3.new(1 / 0, 1 / 0, 1 / 0)
-			BAV.P = 1e6
-
-			local spinAngle = 0
-			local spinSpeed = 45
-
-			local function FPos(BasePart, Pos, Ang)
-				pcall(function()
-					spinAngle = (spinAngle + spinSpeed * 0.03) % (math.pi * 2)
-					local spinCf = CFrame.Angles(spinAngle * 0.65, spinAngle, spinAngle * 0.35)
-					local finalCf = CFrame.new(BasePart.Position) * Pos * Ang * spinCf
-					RootPart.CFrame = finalCf
-					Character:SetPrimaryPartCFrame(finalCf)
-					RootPart.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
-					RootPart.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
-					RootPart.AssemblyAngularVelocity = Vector3.new(0, 950, 0)
-				end)
-			end
-
-			local function SFBasePart(BasePart)
-				local TimeToWait = 2
-				local Time = tick()
-				local Angle = 0
-				repeat
-					if RootPart and THumanoid then
-						if BasePart.Velocity.Magnitude < 50 then
-							Angle = Angle + 120
-							FPos(BasePart, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(2.25, 1.5, -2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(-2.25, -1.5, 2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection, CFrame.Angles(math.rad(Angle), math.rad(Angle * 1.5), 0))
-							task.wait()
-						else
-							Angle = Angle + 140
-							FPos(BasePart, CFrame.new(0, 1.5, THumanoid.WalkSpeed), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, -THumanoid.WalkSpeed), CFrame.Angles(0, math.rad(Angle), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, 1.5, THumanoid.WalkSpeed), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, -1.5, -TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(0, math.rad(Angle), 0))
-							task.wait()
-							FPos(BasePart, CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), CFrame.Angles(math.rad(90), math.rad(Angle), 0))
-							task.wait()
-						end
-					else
-						break
-					end
-				until BasePart.Velocity.Magnitude > 500
-					or BasePart.Parent ~= TargetPlayer.Character
-					or TargetPlayer.Parent ~= Players
-					or TargetPlayer.Character ~= TCharacter
-					or THumanoid.Sit
-					or Humanoid.Health <= 0
-					or tick() > Time + TimeToWait
-			end
-
-			if TRootPart and THead then
-				if (TRootPart.CFrame.p - THead.CFrame.p).Magnitude > 5 then
-					SFBasePart(THead)
-				else
-					SFBasePart(TRootPart)
-				end
-			elseif TRootPart and not THead then
-				SFBasePart(TRootPart)
-			elseif not TRootPart and THead then
-				SFBasePart(THead)
-			elseif not TRootPart and not THead and Accessory and Handle then
-				SFBasePart(Handle)
-			end
-
-			cleanupFlingSpin(Character, RootPart)
-			pcall(function() Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
-			if Workspace.CurrentCamera then Workspace.CurrentCamera.CameraSubject = Humanoid end
-
-			local returnTarget = env.OldPos or anchorReturnCf
-			if returnTarget then
-				local guard = 0
-				repeat
-					guard = guard + 1
-					pcall(function()
-						RootPart.CFrame = returnTarget * CFrame.new(0, 0.5, 0)
-						Character:SetPrimaryPartCFrame(returnTarget * CFrame.new(0, 0.5, 0))
-						Humanoid:ChangeState("GettingUp")
-						for _, x in ipairs(Character:GetChildren()) do
-							if x:IsA("BasePart") then
-								x.Velocity, x.RotVelocity = Vector3.zero, Vector3.zero
-								x.AssemblyAngularVelocity = Vector3.zero
-							end
-						end
-					end)
-					task.wait()
-				until (RootPart.Position - returnTarget.p).Magnitude < 25 or guard > 60
-				if isPositionInsideMap(RootPart.Position) then
-					lastSafeMapCf = RootPart.CFrame
-				end
-			end
-			pcall(function() Workspace.FallenPartsDestroyHeight = env.FPDH or Workspace.FallenPartsDestroyHeight end)
-		end
+	for _ = 1, 3 do
+		local part = (tHead and (tRoot.Position - tHead.Position).Magnitude > 5) and tHead or tRoot
+		if not part or not part.Parent or tHum.Health <= 0 then break end
+		attack(part)
+		if part.Velocity.Magnitude > 500 or tHum.Health <= 0 then break end
 	end
 
-	pcall(function()
-		SkidFling(Targets[1])
-	end)
+	pcall(function() bv:Destroy() end)
+	pcall(function() bav:Destroy() end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true) end)
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true) end)
+	if cam then cam.CameraSubject = hum end
 
-	antiFlingOn = prevAntiFling
+	local tries = 0
+	repeat
+		tries = tries + 1
+		pcall(function()
+			hum.PlatformStand = false
+			for _, x in ipairs(char:GetDescendants()) do
+				if x:IsA("BasePart") then
+					x.Velocity = Vector3.zero
+					x.RotVelocity = Vector3.zero
+				end
+			end
+			hrp.CFrame = oldCF * CFrame.new(0, 0.5, 0)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+		task.wait()
+	until (hrp.Position - oldCF.Position).Magnitude < 25 or tries > 60
+
+	if isPositionInsideMap(hrp.Position) then
+		lastSafeMapCf = hrp.CFrame
+	end
+
+	pcall(function() Workspace.FallenPartsDestroyHeight = oldFPDH end)
+
+	local waitT = tick()
+	while tHum and tHum.Parent and tHum.Health > 0 and tick() - waitT < 6 do
+		task.wait(0.1)
+	end
+
+	flinging = false
 	busyTask = false
 end
 
 local function flingMurderer()
-	local murderer = findMurderer()
-	if not murderer then return end
-	miniFling(murderer, "Murderer")
+	flingRole("Murderer")
 end
 
 local function flingSheriff()
-	local sheriff = findSheriff()
-	if not sheriff then return end
-	miniFling(sheriff, "Sheriff")
+	flingRole("Sheriff")
 end
 
 -- ==========================================
@@ -1483,7 +1500,7 @@ local function shootMurderer()
 end
 
 -- ==========================================
--- توجيه الكاميرا نحو رأس القاتل + إطلاق الشريف + ESP + السلاح + رمي السكين
+-- توجيه الكاميرا نحو رأس القاتل + إطلاق الشريف + ESP + السلاح + رمي السكين + قتل لاعب محدد
 -- ==========================================
 local function getMurdererHeadTarget()
 	local mPlr = getMurderer()
@@ -1532,7 +1549,7 @@ local function equipSheriffGun(char)
 end
 
 local function fireSheriffAtMurdererHead(silent)
-	if busyTask then return false end
+	if busyTask or flinging then return false end
 	local headAimPos, _ = getMurdererHeadTarget()
 	if not headAimPos then return false end
 	local char = player.Character
@@ -1642,7 +1659,7 @@ local function findGunPart()
 end
 
 local function grabGunReturn(silent)
-	if busyTask then return end
+	if busyTask or flinging then return end
 	if hasTool(player, "gun") or hasTool(player, "revolver") then return end
 	local gp = findGunPart()
 	if not gp then return end
@@ -1792,8 +1809,51 @@ local function strikeWithKnife(char, knife, tHrp)
 	end)
 end
 
+local rebuildMurdererKillList
+
+local function killSpecificPlayer(targetPlr)
+	if busyTask or flinging then return false end
+	if not isLocalMurderer() then return false end
+	if not targetPlr or targetPlr.Parent ~= Players then return false end
+
+	local char = player.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not myHrp or not hum or hum.Health <= 0 then return false end
+
+	local knife = equipKnife(char)
+	if not knife then return false end
+
+	busyTask = true
+	stopCoinFarmState(char, myHrp, hum)
+	local startCf = myHrp.CFrame
+
+	pcall(function()
+		for _ = 1, 5 do
+			if not isAlive(targetPlr) then break end
+			local tHrp = targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart")
+			if not tHrp then break end
+			local k = equipKnife(char) or knife
+			char:PivotTo(tHrp.CFrame * CFrame.new(0, 0, 1.25))
+			clearMotionVelocities(char, myHrp)
+			strikeWithKnife(char, k, tHrp)
+			task.wait(0.035)
+		end
+		returnAfterFling(char, myHrp, startCf)
+	end)
+
+	killedByMurderer[targetPlr.UserId] = true
+	busyTask = false
+
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList(true)
+	end
+
+	return true
+end
+
 local function killAllNow()
-	if busyTask then return end
+	if busyTask or flinging then return end
 	if not isLocalMurderer() then return end
 	local char = player.Character
 	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -1814,6 +1874,7 @@ local function killAllNow()
 					char:PivotTo(tHrp.CFrame * CFrame.new(0, 0, 1.35))
 					clearMotionVelocities(char, myHrp)
 					strikeWithKnife(char, k, tHrp)
+					killedByMurderer[plr.UserId] = true
 					task.wait(0.03)
 				end
 			end
@@ -1821,10 +1882,13 @@ local function killAllNow()
 		returnAfterFling(char, myHrp, startCf)
 	end)
 	busyTask = false
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList(true)
+	end
 end
 
 -- ==========================================
--- الأزرار الوردية المستقلة بتصميم بصري مخصص لكل ميزة
+-- الأزرار الوردية المستقلة بتصميم بصري مخصص لكل ميزة + إخفاء حسب الرغبة
 -- ==========================================
 local IconCardsGui = Instance.new("ScreenGui")
 IconCardsGui.Name = "MaherIconCardsGui"
@@ -1903,7 +1967,6 @@ local function buildCardVisualArt(box, cfg)
 	local refs = {}
 
 	if cfg.styleMode == "SkullWord" then
-		-- جمجمة ملونة في الخلفية (أحمر للقاتل / أزرق للشريف)
 		local skullLbl = Instance.new("TextLabel")
 		skullLbl.Name = "SkullBg"
 		skullLbl.Size = UDim2.fromOffset(42, 42)
@@ -1918,7 +1981,6 @@ local function buildCardVisualArt(box, cfg)
 		skullLbl.ZIndex = 247
 		skullLbl.Parent = artHolder
 
-		-- كلمة إنجليزية واضحة فوق الجمجمة
 		local wordPill = Instance.new("Frame")
 		wordPill.Name = "WordPill"
 		wordPill.Size = UDim2.new(0.96, 0, 0, 18)
@@ -1942,7 +2004,6 @@ local function buildCardVisualArt(box, cfg)
 		wordLbl.Parent = wordPill
 
 	elseif cfg.styleMode == "HiddenPerson" then
-		-- رسم شخص مخفي (رأس + كتف + هالة اختفاء)
 		local headCircle = Instance.new("Frame")
 		headCircle.Name = "GhostHead"
 		headCircle.Size = UDim2.fromOffset(14, 14)
@@ -1993,7 +2054,6 @@ local function buildCardVisualArt(box, cfg)
 		refs.auraTag = auraTag
 
 	elseif cfg.styleMode == "GunArt" then
-		-- رسم سلاح / مسدس واضح في وسط الزر
 		local gunBody = Instance.new("Frame")
 		gunBody.Name = "GunSlide"
 		gunBody.Size = UDim2.fromOffset(34, 9)
@@ -2042,7 +2102,6 @@ local function buildCardVisualArt(box, cfg)
 		sight.Parent = artHolder
 
 	elseif cfg.styleMode == "KnifeArt" then
-		-- رسم سكين مائلة بوضوح
 		local blade = Instance.new("Frame")
 		blade.Name = "KnifeBlade"
 		blade.Size = UDim2.fromOffset(26, 5)
@@ -2084,7 +2143,7 @@ for _, cfg in ipairs(iconCardsConfig) do
 	box.Text = ""
 	box.AutoButtonColor = false
 	box.Active = true
-	box.Visible = iconCardsVisible
+	box.Visible = iconCardsVisible and (specificCardEnabled[cfg.name] ~= false)
 	box.ZIndex = 246
 	box.Parent = IconCardsGui
 
@@ -2196,15 +2255,21 @@ updateIconCardsVisualState = function()
 end
 
 local function refreshIconCardsBar()
-	for _, ref in pairs(cardRefs) do
+	for name, ref in pairs(cardRefs) do
 		if ref.button then
-			ref.button.Visible = iconCardsVisible
-			if ref.button.Visible then
+			local shouldShow = iconCardsVisible and (specificCardEnabled[name] ~= false)
+			ref.button.Visible = shouldShow
+			if shouldShow then
 				clampFrame(ref.button, cardW, cardH, ref.scale and ref.scale.Scale or 1)
 			end
 		end
 	end
 	updateIconCardsVisualState()
+end
+
+local function setSpecificCardVisible(cardName, show)
+	specificCardEnabled[cardName] = (show == true)
+	refreshIconCardsBar()
 end
 
 local function setIconCardsScale(newScale)
@@ -2222,9 +2287,10 @@ local function setIconCardsLockedState(locked)
 end
 
 -- ==========================================
--- 3) بناء التبويبات والعناصر في واجهة WindUI مع دعم تغيير اللغة
+-- 3) بناء التبويبات والعناصر في واجهة WindUI
 -- ==========================================
 local uiElements = {}
+local killListDynamicElements = {}
 
 local function trackUi(kind, obj, key)
 	table.insert(uiElements, { kind = kind, obj = obj, key = key })
@@ -2265,6 +2331,9 @@ local function applyLanguageToUi()
 				item.obj.Title = txt
 			end
 		end)
+	end
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList(true)
 	end
 end
 
@@ -2355,6 +2424,55 @@ trackUi("Toggle", TabVisuals:Toggle({
 	end,
 }), "LockCards")
 
+TabVisuals:Space()
+local secHideSpecific = TabVisuals:Section({ Title = tr("SecHideSpecificCards") })
+trackUi("Section", secHideSpecific, "SecHideSpecificCards")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCardFlingMurd"),
+	Default = specificCardEnabled.FlingMurdCard,
+	Callback = function(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+		setSpecificCardVisible("FlingMurdCard", v)
+	end,
+}), "ShowCardFlingMurd")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCardFlingSher"),
+	Default = specificCardEnabled.FlingSherCard,
+	Callback = function(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+		setSpecificCardVisible("FlingSherCard", v)
+	end,
+}), "ShowCardFlingSher")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCardInvis"),
+	Default = specificCardEnabled.InvisCard,
+	Callback = function(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+		setSpecificCardVisible("InvisCard", v)
+	end,
+}), "ShowCardInvis")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCardShoot"),
+	Default = specificCardEnabled.ShootMurdCard,
+	Callback = function(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+		setSpecificCardVisible("ShootMurdCard", v)
+	end,
+}), "ShowCardShoot")
+
+trackUi("Toggle", TabVisuals:Toggle({
+	Title = tr("ShowCardKnife"),
+	Default = specificCardEnabled.ThrowKnifeCard,
+	Callback = function(v)
+		playLuxurySound(v and "ToggleOn" or "Click")
+		setSpecificCardVisible("ThrowKnifeCard", v)
+	end,
+}), "ShowCardKnife")
+
 local TabMove = window:Tab({
 	Title = tr("TabMove"),
 	Icon = "zap",
@@ -2379,6 +2497,13 @@ trackUi("Slider", TabMove:Slider({
 	Value = { Min = 10, Max = 80, Default = coinGlideSpeed },
 	Callback = function(v) coinGlideSpeed = v end,
 }), "CoinSpeed")
+
+trackUi("Slider", TabMove:Slider({
+	Title = tr("CoinUnderDepth"),
+	Step = 0.5,
+	Value = { Min = 2.0, Max = 10.0, Default = coinUnderDepth },
+	Callback = function(v) coinUnderDepth = v end,
+}), "CoinUnderDepth")
 
 TabMove:Space()
 local secProtect = TabMove:Section({ Title = tr("SecProtect") })
@@ -2553,6 +2678,104 @@ trackUi("Toggle", TabMurderer:Toggle({
 	end,
 }), "AutoKillAll")
 
+TabMurderer:Space()
+local secKillList = TabMurderer:Section({ Title = tr("SecKillList") })
+trackUi("Section", secKillList, "SecKillList")
+
+trackUi("Button", TabMurderer:Button({
+	Title = tr("RefreshKillList"),
+	Callback = function()
+		playLuxurySound("Click")
+		if rebuildMurdererKillList then
+			rebuildMurdererKillList(true)
+		end
+	end,
+}), "RefreshKillList")
+
+local function clearDynamicKillList()
+	for _, el in ipairs(killListDynamicElements) do
+		pcall(function()
+			if el and el.Destroy then
+				el:Destroy()
+			elseif el and el.Remove then
+				el:Remove()
+			end
+		end)
+	end
+	clearTableSafe(killListDynamicElements)
+end
+
+local lastKillListSignature = ""
+
+local function computeKillListSignature()
+	syncMurdererRoundState()
+	local isM = isLocalMurderer()
+	if not isM then
+		return "NOT_MURDERER|" .. currentLang
+	end
+	local names = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and isAlive(plr) and not killedByMurderer[plr.UserId] then
+			table.insert(names, tostring(plr.UserId) .. ":" .. plr.Name)
+		end
+	end
+	table.sort(names)
+	return "MURDERER|" .. currentLang .. "|" .. table.concat(names, ",")
+end
+
+rebuildMurdererKillList = function(force)
+	local sig = computeKillListSignature()
+	if not force and sig == lastKillListSignature then
+		return
+	end
+	lastKillListSignature = sig
+	clearDynamicKillList()
+
+	if not isLocalMurderer() then
+		local hintBtn = TabMurderer:Button({
+			Title = tr("NotMurdererHint"),
+			Callback = function()
+				playLuxurySound("Click")
+			end,
+		})
+		table.insert(killListDynamicElements, hintBtn)
+		return
+	end
+
+	local aliveTargets = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and isAlive(plr) and not killedByMurderer[plr.UserId] then
+			table.insert(aliveTargets, plr)
+		end
+	end
+
+	if #aliveTargets == 0 then
+		local emptyBtn = TabMurderer:Button({
+			Title = tr("NoOtherPlayers"),
+			Callback = function()
+				playLuxurySound("Click")
+			end,
+		})
+		table.insert(killListDynamicElements, emptyBtn)
+		return
+	end
+
+	for _, targetPlr in ipairs(aliveTargets) do
+		local displayName = targetPlr.DisplayName or targetPlr.Name
+		local labelStr = tr("KillTargetPrefix") .. displayName .. " (" .. targetPlr.Name .. ")"
+		local pBtn = TabMurderer:Button({
+			Title = labelStr,
+			Callback = function()
+				playLuxurySound("Click")
+				task.spawn(function()
+					killSpecificPlayer(targetPlr)
+				end)
+			end,
+		})
+		table.insert(killListDynamicElements, pBtn)
+	end
+end
+
 local TabFling = window:Tab({
 	Title = tr("TabFling"),
 	Icon = "settings",
@@ -2641,7 +2864,7 @@ pcall(function() TabHome:Select() end)
 -- ==========================================
 task.spawn(function()
 	while true do
-		if autoTpInnocentOn and not busyTask then
+		if autoTpInnocentOn and not busyTask and not flinging then
 			local list = getAliveInnocents()
 			if #list > 0 then
 				for _, plr in ipairs(list) do
@@ -2671,6 +2894,7 @@ end
 player.CharacterAdded:Connect(function(c)
 	invisBusy = false
 	busyTask = false
+	flinging = false
 	stopCoinFarmState(c, c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid"))
 	clearTableSafe(coinSavedCollide)
 	invisParts = {}
@@ -2685,26 +2909,41 @@ player.CharacterAdded:Connect(function(c)
 		if invisible then applyInvisAlpha(true) end
 	end
 	updateEsp()
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList(true)
+	end
+end)
+
+Players.PlayerAdded:Connect(function()
+	task.wait(0.2)
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList()
+	end
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
+	killedByMurderer[plr.UserId] = nil
 	if highlights[plr] then
 		pcall(function() highlights[plr]:Destroy() end)
 		highlights[plr] = nil
 	end
+	if rebuildMurdererKillList then
+		rebuildMurdererKillList()
+	end
 end)
 
 RunService.RenderStepped:Connect(function()
-	if camAimHeadOn and not busyTask then
+	if camAimHeadOn and not busyTask and not flinging then
 		local targetPos = getMurdererHeadTarget()
 		if targetPos then applyFixedHeadCamera(targetPos) end
 	end
 end)
 
 local lastEspTick = 0
+local lastKillListTick = 0
 RunService.Heartbeat:Connect(function()
 	stepAntiFlingAndAntiVoid()
-	if invisible and not busyTask then
+	if invisible and not busyTask and not flinging then
 		stepInvisible()
 	end
 
@@ -2714,13 +2953,20 @@ RunService.Heartbeat:Connect(function()
 		updateEsp()
 	end
 
-	if autoGrabOn and not busyTask and not isLocalMurderer() then
+	if now - lastKillListTick >= 0.45 then
+		lastKillListTick = now
+		if rebuildMurdererKillList then
+			rebuildMurdererKillList()
+		end
+	end
+
+	if autoGrabOn and not busyTask and not flinging and not isLocalMurderer() then
 		if (now - lastGrabT) >= 0.65 then
 			lastGrabT = now
 			if findGunPart() then task.spawn(grabGunReturn, true) end
 		end
 	end
-	if autoKillOn and not busyTask and isLocalMurderer() then
+	if autoKillOn and not busyTask and not flinging and isLocalMurderer() then
 		if (now - lastKillT) >= 0.45 then
 			lastKillT = now
 			task.spawn(killAllNow)
